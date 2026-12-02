@@ -1,5 +1,8 @@
 # Cv2 Printer (C++)
 
+> **⚠️ Version bêta**
+> Tout est encore en bêta : tout ne marchera pas forcément du premier coup. Un print peut s'arrêter, laisser des traits ou des trous. Les réglages et le format du texte peuvent encore changer.
+
 Appli Windows pour le printer CV2 de Rec Room. Elle transforme une image en texte à coller dans le jeu, puis règle les couleurs des markers toute seule.
 
 ## Ce qu'elle fait
