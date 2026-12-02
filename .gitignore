@@ -1,0 +1,13 @@
+# fichiers fabriques par build.bat et par les tests
+build/
+*.exe
+*.obj
+*.res
+*.pdb
+*.ilk
+*.exp
+*.lib
+
+# reglages et images de l'appli (ils sont a cote du .exe)
+cv2printer*.json
+derniere_image*.png
