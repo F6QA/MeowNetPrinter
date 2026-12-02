@@ -16,7 +16,7 @@
 #include <dwmapi.h>
 
 // version test (compilee avec /DCV2_TEST) : les memes fonctions que la version normale, mais ses propres reglages
-// (cv2printer_test.json, derniere_image_test.png) et son nom ; elle sert a essayer avant de mettre dans la version normale
+// (cv2printer_test.json, last_image_test.png) et son nom ; elle sert a essayer avant de mettre dans la version normale
 #ifdef CV2_TEST
 static const bool IS_TEST = true;
 #else
@@ -673,8 +673,10 @@ static bool colors_stale() { return !A->colors.empty() && colors_hash(A->colors)
 static std::wstring main_cfg_path() { return exe_dir() + L"\\cv2printer.json"; }
 static std::wstring cfg_path() { return IS_TEST ? exe_dir() + L"\\cv2printer_test.json" : main_cfg_path(); }
 // la derniere image ouverte est gardee ici, pour la retrouver au prochain lancement
-static std::wstring main_last_image_path() { return exe_dir() + L"\\derniere_image.png"; }
-static std::wstring last_image_path() { return IS_TEST ? exe_dir() + L"\\derniere_image_test.png" : main_last_image_path(); }
+static std::wstring main_last_image_path() { return exe_dir() + L"\\last_image.png"; }
+static std::wstring last_image_path() { return IS_TEST ? exe_dir() + L"\\last_image_test.png" : main_last_image_path(); }
+// les anciens noms (derniere_image.png) : encore lus au lancement, pour ne pas perdre la derniere image
+static std::wstring old_last_image_path(bool test) { return exe_dir() + (test ? L"\\derniere_image_test.png" : L"\\derniere_image.png"); }
 static bool g_selftest = false;  // pendant le test automatique : on n'ecrit pas dans les fichiers de l'utilisateur
 static std::string g_restored;   // nom de l'image reprise au lancement (pour le test)
 
@@ -793,7 +795,9 @@ static void set_image(const Img& im, const std::string& name, bool remember = tr
 // au lancement : reprend la derniere image (ses reglages sont deja lus dans cv2printer.json)
 static void restore_last_image() {
     Img im;
-    if (!load_image_file(last_image_path(), im) && !(IS_TEST && load_image_file(main_last_image_path(), im))) return;
+    bool ok = load_image_file(last_image_path(), im) || load_image_file(old_last_image_path(IS_TEST), im);
+    if (!ok && IS_TEST) ok = load_image_file(main_last_image_path(), im) || load_image_file(old_last_image_path(false), im);
+    if (!ok) return;
     set_image(im, A->imgName.empty() ? T("dernière image", "last image") : A->imgName, false);
     g_restored = A->imgName;
     toast(strf("%s %s", T("Dernière image reprise :", "Last image restored:"), A->imgName.c_str()));

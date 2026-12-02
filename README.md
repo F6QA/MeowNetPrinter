@@ -1,11 +1,83 @@
-# Cv2 Printer (C++)
+# CV2 Printer
+
+**English** · [Français](#français)
+
+> **⚠️ Beta**
+> Everything is still in beta: it may not all work on the first try. A print can stop early, leave strokes or gaps. Settings and the text format can still change.
+
+A Windows app for the CV2 printer in Rec Room. It turns an image into text you paste in the game, then sets the marker colors for you. The app itself is in English and French (FR / EN button).
+
+## Download
+
+Get `CV2Printer.exe` from the [Releases](../../releases) page and run it. Nothing to install.
+
+- `CV2Printer.exe`: the official version.
+- `CV2Printer-Test.exe`: the test version, for experiments (its own settings).
+
+## Features
+
+- **Encoder**: an image becomes text. One line of text = one line of the drawing, `0` = empty, and the last line is `./stop`.
+- **120 markers**: `1`-`9`, `A`-`Z`, `a`-`z`, then `10` to `68` after `z`.
+- **Compression**: each run is written `:{Marker}.{Number}:`. For example `0000AAAAcc` becomes `:0.4:A.4:c.2:`. Above 61 colors the text is always compressed, because `10` in plain text would read as `1` then `0`.
+- **280 characters max per line**: the in-game printer only reads about 300 characters per line. A line that is too long is shortened automatically: its smallest details take the nearest neighbour color, and the line always keeps the print width.
+- **Full canvas**: the image is centered in a square canvas (128, 256...) and the rest is filled with `0`.
+- **Line return**: avoids having the same marker at the end of a line and at the start of the next one, otherwise the marker leaves a stroke.
+- **Check and sums**: every line is checked (width and character count). "Show the sums" adds up the `{Number}`s of each line.
+- **Color import**: the image colors go to the Import tab. The app repeats your recorded clicks for each marker (F6 test, F7 run, F8 capture, F9 stop).
+
+## Build
+
+You need Visual Studio with the C++ tools (MSVC) and the Windows SDK.
+
+```
+build.bat           → CV2Printer.exe       (official version)
+build.bat test      → CV2Printer-Test.exe  (test version)
+```
+
+Add `nopause` to skip the pause at the end. The `.exe` is created in the folder above the repository.
+
+## Encoder tests
+
+From a Visual Studio x64 command prompt:
+
+```
+cd test
+cl /nologo /std:c++20 /O2 /utf-8 /EHsc /I..\src encoder_test.cpp
+encoder_test.exe
+```
+
+## Files
+
+| File | Role |
+| --- | --- |
+| `src/main.cpp` | the window and the pages (Encoder, Color import, Help) |
+| `src/encoder.h` | the encoder: image → lines of text, compression, checks |
+| `src/automation.h` | clicks and keys for the color import |
+| `src/platform.h`, `src/common.h`, `src/json.h` | Windows, shared tools, JSON settings |
+| `test/encoder_test.cpp` | encoder tests |
+| `third_party/imgui` | [Dear ImGui](https://github.com/ocornut/imgui) (MIT license) |
+
+Settings (`cv2printer.json`) and the last image (`last_image.png`) are saved next to the `.exe`.
+
+---
+
+## Français
+
+**[English](#cv2-printer)** · Français
 
 > **⚠️ Version bêta**
 > Tout est encore en bêta : tout ne marchera pas forcément du premier coup. Un print peut s'arrêter, laisser des traits ou des trous. Les réglages et le format du texte peuvent encore changer.
 
-Appli Windows pour le printer CV2 de Rec Room. Elle transforme une image en texte à coller dans le jeu, puis règle les couleurs des markers toute seule.
+Appli Windows pour le printer CV2 de Rec Room. Elle transforme une image en texte à coller dans le jeu, puis règle les couleurs des markers toute seule. L'appli est en français et en anglais (bouton FR / EN).
 
-## Ce qu'elle fait
+### Télécharger
+
+Prends `CV2Printer.exe` sur la page [Releases](../../releases) et lance-le. Rien à installer.
+
+- `CV2Printer.exe` : la version officielle.
+- `CV2Printer-Test.exe` : la version test, pour les essais (avec ses propres réglages).
+
+### Ce qu'elle fait
 
 - **Encodeur** : une image devient du texte. Une ligne du texte = une ligne du dessin, `0` = vide, et la dernière ligne est `./stop`.
 - **120 markers** : `1`-`9`, `A`-`Z`, `a`-`z`, puis `10` à `68` après le `z`.
@@ -16,20 +88,20 @@ Appli Windows pour le printer CV2 de Rec Room. Elle transforme une image en text
 - **Vérif et calcul** : chaque ligne est vérifiée (largeur et nombre de caractères). « Voir le calcul » montre l'addition des `{Nombre}` de chaque ligne.
 - **Import des couleurs** : les couleurs de l'image vont dans l'onglet Import. Le programme refait les clics enregistrés pour chaque marker (F6 tester, F7 lancer, F8 capturer, F9 arrêter).
 
-## Fabriquer le .exe
+### Fabriquer le .exe
 
 Il faut Visual Studio avec les outils C++ (MSVC) et le Windows SDK.
 
 ```
-build.bat           → Cv2 Printer CPP.exe       (la version normale)
-build.bat test      → Cv2 Printer CPP Test.exe  (la version test)
+build.bat           → CV2Printer.exe       (la version officielle)
+build.bat test      → CV2Printer-Test.exe  (la version test)
 ```
 
-Ajoute `nopause` pour ne pas attendre à la fin. Le `.exe` est créé dans le dossier au-dessus de `cpp`.
+Ajoute `nopause` pour ne pas attendre à la fin. Le `.exe` est créé dans le dossier au-dessus du dépôt.
 
-La version test a les mêmes fonctions, avec ses propres réglages (`cv2printer_test.json`). Elle sert à essayer avant de mettre dans la version normale.
+### Tests de l'encodeur
 
-## Tests de l'encodeur
+Depuis une invite de commandes Visual Studio (x64) :
 
 ```
 cd test
@@ -37,9 +109,7 @@ cl /nologo /std:c++20 /O2 /utf-8 /EHsc /I..\src encoder_test.cpp
 encoder_test.exe
 ```
 
-À lancer depuis une invite de commandes Visual Studio (x64).
-
-## Fichiers
+### Fichiers
 
 | Fichier | Rôle |
 | --- | --- |
@@ -50,4 +120,4 @@ encoder_test.exe
 | `test/encoder_test.cpp` | les tests de l'encodeur |
 | `third_party/imgui` | [Dear ImGui](https://github.com/ocornut/imgui) (licence MIT) |
 
-Les réglages (`cv2printer.json`) et la dernière image sont enregistrés à côté du `.exe`.
+Les réglages (`cv2printer.json`) et la dernière image (`last_image.png`) sont enregistrés à côté du `.exe`.

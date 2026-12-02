@@ -1,4 +1,4 @@
-# fichiers fabriques par build.bat et par les tests
+# build output / fichiers fabriques par build.bat et par les tests
 build/
 *.exe
 *.obj
@@ -8,6 +8,7 @@ build/
 *.exp
 *.lib
 
-# reglages et images de l'appli (ils sont a cote du .exe)
+# app settings and last image / reglages et derniere image de l'appli (a cote du .exe)
 cv2printer*.json
+last_image*.png
 derniere_image*.png
