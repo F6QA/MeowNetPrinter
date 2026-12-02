@@ -41,7 +41,7 @@ Add `nopause` to skip the pause at the end. The `.exe` is created in the folder 
 From a Visual Studio x64 command prompt:
 
 ```
-cd tests
+cd unit-tests
 cl /nologo /std:c++20 /O2 /utf-8 /EHsc /I..\src encoder_test.cpp
 encoder_test.exe
 ```
@@ -54,7 +54,7 @@ encoder_test.exe
 | `src/encoder.h` | the encoder: image → lines of text, compression, checks |
 | `src/automation.h` | clicks and keys for the color import |
 | `src/platform.h`, `src/common.h`, `src/json.h` | Windows, shared tools, JSON settings |
-| `tests/encoder_test.cpp` | encoder tests |
+| `unit-tests/encoder_test.cpp` | encoder tests |
 | `third_party/imgui` | [Dear ImGui](https://github.com/ocornut/imgui) (MIT license) |
 
 Settings (`cv2printer.json`) and the last image (`last_image.png`) are saved next to the `.exe`.
@@ -104,7 +104,7 @@ Ajoute `nopause` pour ne pas attendre à la fin. Le `.exe` est créé dans le do
 Depuis une invite de commandes Visual Studio (x64) :
 
 ```
-cd tests
+cd unit-tests
 cl /nologo /std:c++20 /O2 /utf-8 /EHsc /I..\src encoder_test.cpp
 encoder_test.exe
 ```
@@ -117,7 +117,7 @@ encoder_test.exe
 | `src/encoder.h` | l'encodeur : image → lignes de texte, compression, vérif |
 | `src/automation.h` | les clics et touches pour l'import des couleurs |
 | `src/platform.h`, `src/common.h`, `src/json.h` | Windows, outils communs, réglages JSON |
-| `tests/encoder_test.cpp` | les tests de l'encodeur |
+| `unit-tests/encoder_test.cpp` | les tests de l'encodeur |
 | `third_party/imgui` | [Dear ImGui](https://github.com/ocornut/imgui) (licence MIT) |
 
 Les réglages (`cv2printer.json`) et la dernière image (`last_image.png`) sont enregistrés à côté du `.exe`.
