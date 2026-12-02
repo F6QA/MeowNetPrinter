@@ -5,7 +5,7 @@
 > **⚠️ Beta**
 > Everything is still in beta: it may not all work on the first try. A print can stop early, leave strokes or gaps. Settings and the text format can still change.
 
-A Windows app for the CV2 printer in Rec Room. It turns an image into text you paste in the game, then sets the marker colors for you. The app itself is in English and French (FR / EN button).
+A Windows app for the CV2 printer in MeowNet. It turns an image into text you paste in the game, then sets the marker colors for you. The app itself is in English and French (FR / EN button).
 
 ## Download
 
@@ -68,7 +68,7 @@ Settings (`cv2printer.json`) and the last image (`last_image.png`) are saved nex
 > **⚠️ Version bêta**
 > Tout est encore en bêta : tout ne marchera pas forcément du premier coup. Un print peut s'arrêter, laisser des traits ou des trous. Les réglages et le format du texte peuvent encore changer.
 
-Appli Windows pour le printer CV2 de Rec Room. Elle transforme une image en texte à coller dans le jeu, puis règle les couleurs des markers toute seule. L'appli est en français et en anglais (bouton FR / EN).
+Appli Windows pour le printer CV2 de MeowNet. Elle transforme une image en texte à coller dans le jeu, puis règle les couleurs des markers toute seule. L'appli est en français et en anglais (bouton FR / EN).
 
 ### Télécharger
 
