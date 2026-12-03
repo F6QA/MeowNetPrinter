@@ -11,9 +11,6 @@ A Windows app for the CV2 printer in MeowNet. It turns an image into text you pa
 
 Get `CV2Printer.exe` from the [Releases](../../releases) page and run it. Nothing to install.
 
-- `CV2Printer.exe`: the official version.
-- `CV2Printer-Test.exe`: the test version, for experiments (its own settings).
-
 ## Features
 
 - **Encoder**: an image becomes text. One line of text = one line of the drawing, `0` = empty, and the last line is `./stop`.
@@ -74,9 +71,6 @@ Appli Windows pour le printer CV2 de MeowNet. Elle transforme une image en texte
 ### Télécharger
 
 Prends `CV2Printer.exe` sur la page [Releases](../../releases) et lance-le. Rien à installer.
-
-- `CV2Printer.exe` : la version officielle.
-- `CV2Printer-Test.exe` : la version test, pour les essais (avec ses propres réglages).
 
 ### Ce qu'elle fait
 
