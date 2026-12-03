@@ -617,6 +617,75 @@ inline int fill_short_rows(std::vector<std::string>& rows, int target) {
     return n;
 }
 
+// le numero d'un marker (0 = marker 1, "1") a partir de son caractere en memoire ; -1 pour '0' (vide) ou un caractere inconnu
+inline int enc_index_of(char c) {
+    if (c == '0') return -1;
+    if (enc_is_wide(c)) { int k = 61 + ((unsigned char)c - 0x80); return k < (int)enc_codes().size() ? k : -1; }
+    static const std::string ascii = "123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    size_t p = ascii.find(c);
+    return p == std::string::npos ? -1 : (int)p;
+}
+
+// Le printer du jeu, refait ici : on relit le texte copie EXACTEMENT comme lui, sans rien savoir de l'image.
+// Une ligne du texte = une ligne du dessin ; il ne lit que les maxChars premiers caracteres de chaque ligne ;
+// :{Marker}.{Nombre}: = ce marker, {Nombre} cases ; une ligne sans ':' = 1 caractere par case ; 0 = rien ; ./stop = fin.
+// Chaque case garde le numero du marker (-1 = vide, -2 = morceau illisible) : la couleur vient ensuite de l'import.
+struct PrinterRead {
+    int W = 0, H = 0;
+    std::vector<int> cell;   // H lignes de W cases
+    int badPieces = 0;       // morceaux illisibles (marker inconnu, nombre abime...)
+    int cutLines = 0;        // lignes plus longues que maxChars : la fin n'est jamais lue
+    bool stop = false;       // ./stop trouve
+    std::vector<std::vector<int>> rows;
+};
+inline PrinterRead printer_read(const std::string& text, int maxChars) {
+    PrinterRead pr;
+    size_t pos = 0;
+    while (pos <= text.size()) {
+        size_t e = text.find('\n', pos);
+        std::string ln = text.substr(pos, e == std::string::npos ? std::string::npos : e - pos);
+        pos = e == std::string::npos ? text.size() + 1 : e + 1;
+        if (!ln.empty() && ln.back() == '\r') ln.pop_back();
+        if (ln == ENC_STOP) { pr.stop = true; break; }
+        if (ln.empty() && pos > text.size()) break;
+        if (maxChars > 0 && (int)ln.size() > maxChars) { ln.resize((size_t)maxChars); pr.cutLines++; }
+        std::vector<int> row;
+        if (!ln.empty() && ln[0] == ':') {
+            size_t i = 1;
+            while (i < ln.size()) {
+                size_t end = ln.find(':', i);
+                if (end == std::string::npos) { pr.badPieces++; break; }   // dernier morceau coupe (ligne trop longue)
+                std::string piece = ln.substr(i, end - i);
+                i = end + 1;
+                size_t dot = piece.find('.');
+                int n = 0;
+                bool ok = dot != std::string::npos && dot > 0 && dot + 1 < piece.size();
+                for (size_t k = dot + 1; ok && k < piece.size(); k++) {
+                    if (piece[k] < '0' || piece[k] > '9' || n > 100000) ok = false;
+                    else n = n * 10 + (piece[k] - '0');
+                }
+                char c = ok ? enc_sym_of(piece.substr(0, dot)) : 0;
+                if (!c || n < 1) { pr.badPieces++; continue; }
+                row.insert(row.end(), (size_t)n, enc_index_of(c));
+            }
+        } else {
+            for (char ch : ln) {
+                char c = enc_sym_of(std::string(1, ch));
+                if (!c) { pr.badPieces++; row.push_back(-2); }
+                else row.push_back(enc_index_of(c));
+            }
+        }
+        pr.W = std::max(pr.W, (int)row.size());
+        pr.rows.push_back(std::move(row));
+    }
+    pr.H = (int)pr.rows.size();
+    pr.cell.assign((size_t)pr.W * pr.H, -1);
+    for (int y = 0; y < pr.H; y++)
+        for (size_t x = 0; x < pr.rows[(size_t)y].size(); x++) pr.cell[(size_t)y * pr.W + x] = pr.rows[(size_t)y][x];
+    pr.rows.clear();
+    return pr;
+}
+
 // Nombre de caracteres d'une suite une fois compressee (:{Marker}.{Nombre}: sans le ':' du debut), decoupee en morceaux de maxRun.
 inline int rle_run_chars(int v, int len, int maxRun) {
     int nameLen = (v == 0 || v - 1 < 61) ? 1 : 2;   // "0", "A" : 1 caractere ; "10".."68" : 2

@@ -458,5 +458,33 @@ int main() {
         printf("fond %s : trouve=%d #%02X%02X%02X, %zu couleurs, coin = '%c', pixels pleins %d\n", on ? "vide" : "garde", (int)e.hasBg,
                e.bg[0], e.bg[1], e.bg[2], e.pal.size(), e.rows[0][0], e.filled);
     }
+    {   // le printer refait dans l'appli : il relit le texte (compresse) et retrouve chaque case
+        uint32_t s7 = 77;
+        auto rp = [&]() { s7 = s7 * 1664525u + 1013904223u; return s7 >> 8; };
+        std::vector<std::string> rows;
+        for (int y = 0; y < 60; y++) {
+            std::string r;
+            for (int x = 0; x < 128;) {
+                int len = 1 + rp() % 9;
+                char c = (rp() % 5 == 0) ? '0' : enc_sym((int)(rp() % ENC_MAX_COLORS));
+                for (int k = 0; k < len && x < 128; k++, x++) r += c;
+            }
+            rows.push_back(r);
+        }
+        auto lines = rle_lines(rows, false, 20);
+        PrinterRead pr = printer_read(join_rows(lines), 0);
+        int diff = 0;
+        for (int y = 0; y < 60; y++)
+            for (int x = 0; x < 128; x++) diff += pr.cell[(size_t)y * pr.W + x] != enc_index_of(rows[(size_t)y][(size_t)x]);
+        printf("printer relit le texte compresse : %dx%d, %d cases differentes, %d morceaux illisibles, stop=%d\n", pr.W, pr.H, diff, pr.badPieces, (int)pr.stop);
+        // une ligne de plus de 300 caracteres : la fin n'est pas lue, le dernier morceau coupe est illisible
+        std::string longLine;
+        for (int i = 0; i < 80; i++) longLine += ":A.1:B.1";
+        longLine += ":";
+        PrinterRead cut = printer_read(longLine + "\n./stop\n", 300);
+        printf("ligne de %zu car. lue a 300 : coupees=%d, cases lues=%d (attendu 74), illisibles=%d\n", longLine.size(), cut.cutLines, cut.W, cut.badPieces);
+        PrinterRead odd = printer_read(":A.3:%.2:B.x:C.2:\nA0B\n./stop\n", 300);
+        printf("morceaux faux : illisibles=%d (attendu 2), largeur=%d (attendu 5), case 1,1 = %d (attendu -1)\n", odd.badPieces, odd.W, odd.cell[(size_t)odd.W + 1]);
+    }
     return 0;
 }

@@ -23,6 +23,7 @@ Get `CV2Printer.exe` from the [Releases](../../releases) page and run it. Nothin
 - **Full canvas**: the image is centered in a square canvas (128, 256...) and the rest is filled with `0`.
 - **Line return**: avoids having the same marker at the end of a line and at the start of the next one, otherwise the marker leaves a stroke.
 - **Check and sums**: every line is checked (width and character count). "Show the sums" adds up the `{Number}`s of each line.
+- **Like the printer**: redraws the copied text the way the in-game printer reads it (at most 300 characters per line), with the Import colors. A mistake in the text or in the color list shows up (cells in magenta = no color).
 - **Color import**: the image colors go to the Import tab. The app repeats your recorded clicks for each marker (F6 test, F7 run, F8 capture, F9 stop).
 
 ## Build
@@ -86,6 +87,7 @@ Prends `CV2Printer.exe` sur la page [Releases](../../releases) et lance-le. Rien
 - **Canvas complet** : l'image est mise au centre d'un canvas carré (128, 256...) et le reste est rempli de `0`.
 - **Retour à la ligne** : évite d'avoir le même marker à la fin d'une ligne et au début de la suivante, sinon le marker laisse un trait.
 - **Vérif et calcul** : chaque ligne est vérifiée (largeur et nombre de caractères). « Voir le calcul » montre l'addition des `{Nombre}` de chaque ligne.
+- **Comme le printer** : redessine le texte copié comme le printer du jeu le lit (300 caractères max par ligne), avec les couleurs de l'Import. Une erreur dans le texte ou dans la liste de couleurs se voit (cases en magenta = sans couleur).
 - **Import des couleurs** : les couleurs de l'image vont dans l'onglet Import. Le programme refait les clics enregistrés pour chaque marker (F6 tester, F7 lancer, F8 capturer, F9 arrêter).
 
 ### Fabriquer le .exe

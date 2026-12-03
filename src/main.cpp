@@ -535,6 +535,15 @@ struct App {
     std::string textPreview;
     std::string calcText;              // le calcul de chaque ligne (4 + 5 + 2 ... = 256)
     bool showCalc = false;             // la case du bas montre le calcul au lieu du texte
+    // "Comme le printer" : l'apercu redessine le texte copie, relu comme le printer du jeu, avec les couleurs de l'import
+    bool viewPrinter = false;
+    ID3D11ShaderResourceView* prTex = nullptr;
+    int prW = 0, prH = 0;
+    int prDiff = 0, prBad = 0, prCut = 0, prNoColor = 0, prColDiff = 0;  // cases differentes, morceaux illisibles, lignes coupees...
+    bool prStop = false, prFromImport = false;
+    std::string prKey;                 // couleurs du dernier dessin (on le refait quand l'import change)
+    std::vector<int> prCell;           // les cases relues (-1 vide, -2 illisible, sinon marker 0-based)
+    std::vector<RGB> prPal;            // les couleurs utilisees pour le dessin (import, ou image si l'import est vide)
     bool simOn = false;
     float simT0 = 0;
     std::vector<RGB> vivid;    // les couleurs les plus vives de l'image (pour le fond et le logo)
@@ -824,6 +833,7 @@ static void set_palette_text(const std::string& t);
 // Le printer du jeu lit environ 300 caracteres par ligne (verifie sur un print : la ligne s'arrete au 300e caractere, puis il passe
 // a la ligne suivante). On garde une marge : aucune ligne du texte ne depasse LINE_MAX_CHARS.
 static const int LINE_MAX_CHARS = 280;
+static const int PRINTER_READ_CHARS = 300;   // ce que le printer du jeu lit d'une ligne (environ)
 // les lignes a copier / enregistrer : compressees (si active), sinon normales
 static bool rle_wanted() { return A->rle || A->needRle; }  // l'option "Compresser" est cochee (ou obligatoire : markers a 2 chiffres)
 static bool use_rle() { return rle_wanted() && A->rleActive; }          // et le texte donne est bien le compresse
@@ -837,6 +847,61 @@ static const std::vector<std::string>& out_rows() {
     return !A->plainRows.empty() ? A->plainRows : A->res.rows;
 }
 static std::string out_text() { return join_rows(out_rows()); }
+// "Comme le printer" : le texte copie est relu comme le printer du jeu (300 caracteres par ligne au plus),
+// puis redessine avec les couleurs de l'import. Rien ne vient de l'image : si le texte ou l'import a une erreur, elle se voit.
+static const std::vector<RGB>& printer_colors() { return A->colors.empty() ? A->res.pal : A->colors; }
+static std::string printer_key() { return colors_hash(printer_colors()) + (A->colors.empty() ? "p" : "i"); }
+static void build_printer_view() {
+    safe_release(A->prTex);
+    A->prW = A->prH = 0;
+    A->prCell.clear();
+    A->prDiff = A->prBad = A->prCut = A->prNoColor = A->prColDiff = 0;
+    A->prStop = false;
+    A->prKey = printer_key();
+    if (A->res.W == 0) return;
+    PrinterRead pr = printer_read(out_text(), PRINTER_READ_CHARS);
+    A->prPal = printer_colors();
+    A->prFromImport = !A->colors.empty();
+    A->prBad = pr.badPieces;
+    A->prCut = pr.cutLines;
+    A->prStop = pr.stop;
+    // case par case : ce que le printer lit, compare au dessin voulu (les lignes avant compression)
+    const auto& want = A->textRows;
+    int wh = (int)want.size(), ww = 0;
+    for (auto& r : want) ww = ImMax(ww, (int)r.size());
+    for (int y = 0; y < ImMax(wh, pr.H); y++)
+        for (int x = 0; x < ImMax(ww, pr.W); x++) {
+            int a = (y < wh && x < (int)want[(size_t)y].size()) ? enc_index_of(want[(size_t)y][(size_t)x]) : -1;
+            int b = (y < pr.H && x < pr.W) ? pr.cell[(size_t)y * pr.W + x] : -1;
+            A->prDiff += a != b;
+        }
+    // les couleurs de l'import comparees a celles de l'image (meme ordre : 1, 2, 3...)
+    if (A->prFromImport) {
+        size_t n = ImMax(A->colors.size(), A->res.pal.size());
+        for (size_t i = 0; i < n; i++)
+            A->prColDiff += i >= A->colors.size() || i >= A->res.pal.size() || A->colors[i] != A->res.pal[i];
+    }
+    A->prW = pr.W;
+    A->prH = pr.H;
+    A->prCell = std::move(pr.cell);
+    if (A->prW == 0 || A->prH == 0) return;
+    int k = ImMax(1, 1024 / ImMax(A->prW, A->prH));
+    int w = A->prW * k, h = A->prH * k;
+    std::vector<uint8_t> px((size_t)w * h * 4, 255);
+    for (int y = 0; y < A->prH; y++)
+        for (int x = 0; x < A->prW; x++) {
+            int v = A->prCell[(size_t)y * A->prW + x];
+            uint8_t c[3] = {22, 22, 22};                                   // vide
+            if (v >= 0 && v < (int)A->prPal.size()) { c[0] = A->prPal[(size_t)v][0]; c[1] = A->prPal[(size_t)v][1]; c[2] = A->prPal[(size_t)v][2]; }
+            else if (v != -1) { c[0] = 255; c[1] = 0; c[2] = 255; A->prNoColor++; }  // illisible ou marker sans couleur : magenta
+            for (int yy = 0; yy < k; yy++)
+                for (int xx = 0; xx < k; xx++) {
+                    uint8_t* q = &px[(((size_t)y * k + yy) * w + (size_t)x * k + xx) * 4];
+                    q[0] = c[0]; q[1] = c[1]; q[2] = c[2];
+                }
+        }
+    A->prTex = make_texture(px.data(), w, h);
+}
 static void run_encode() {
     A->dirtyEnc = false;
     if (!A->hasImg) return;
@@ -866,7 +931,7 @@ static void run_encode() {
                 if ((int)A->plainRows.back().size() > LINE_MAX_CHARS) A->needRle = true;  // ligne normale trop longue pour le jeu
             }
             // une suite plus longue que rleMax est coupee en morceaux (:7.20:7.7:)
-            A->rleRows = rle_lines(A->textRows, A->rleKeep, A->rleMax);
+            A->rleRows = rle_lines(A->textRows, IS_TEST && A->rleKeep, A->rleMax);   // "Garder la ligne normale" : version test seulement
             for (auto& r : A->plainRows) A->rawLen += r.size() + 1;
             for (auto& r : A->rleRows) A->rleLen += r.size() + 1;
         };
@@ -953,6 +1018,7 @@ static void run_encode() {
                 toast(T("Les couleurs ont changé : à réimporter dans le jeu", "The colors changed: import them again in the game"));
         }
     }
+    build_printer_view();
     A->encDone = now();
     A->simOn = false;
 }
@@ -1367,6 +1433,7 @@ static void stat_card(const char* id, const char* title, const std::string& valu
 }
 
 static void preview_area(ImVec2 size) {
+    if (A->viewPrinter && A->res.W && printer_key() != A->prKey) build_printer_view();  // l'import a change : on redessine
     ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     float t = now();
@@ -1407,10 +1474,27 @@ static void preview_area(ImVec2 size) {
         return;
     }
     float pad = 34 * S;
-    int W = A->res.W, H = A->res.H;
-    float sc = ImMin((size.x - 2 * pad) / W, (size.y - 2 * pad) / H);
+    bool prv = A->viewPrinter && A->prTex && A->prW > 0 && A->prH > 0;   // "Comme le printer" : le texte copie relu
+    int W = prv ? A->prW : A->res.W, H = prv ? A->prH : A->res.H;
+    // couleur d'une case du dessin montre (faux = vide)
+    auto cell_col = [&](int x, int y, ImU32& col) -> bool {
+        if (prv) {
+            int v = A->prCell[(size_t)y * W + x];
+            if (v == -1) return false;
+            if (v >= 0 && v < (int)A->prPal.size()) { const RGB& c = A->prPal[(size_t)v]; col = IM_COL32(c[0], c[1], c[2], 255); }
+            else col = IM_COL32(255, 0, 255, 255);
+            return true;
+        }
+        int v = A->res.grid[(size_t)y * W + x];
+        if (!v) return false;
+        const RGB& c = A->res.pal[(size_t)v - 1];
+        col = IM_COL32(c[0], c[1], c[2], 255);
+        return true;
+    };
+    float padB = prv && !A->simOn ? 62 * S : pad;   // "Comme le printer" : de la place en bas pour les 2 lignes d'info
+    float sc = ImMin((size.x - 2 * pad) / W, (size.y - pad - padB) / H);
     ImVec2 isz(W * sc, H * sc);
-    ImVec2 a = p + (size - isz) * 0.5f, b = a + isz;
+    ImVec2 a = p + ImVec2((size.x - isz.x) * 0.5f, pad + (size.y - pad - padB - isz.y) * 0.5f), b = a + isz;
     // l'image arrive avec un petit rebond apres chaque calcul
     float kin = ease_out_back((t - A->encDone) / 0.55f);
     ImVec2 ctr = (a + b) * 0.5f;
@@ -1428,7 +1512,7 @@ static void preview_area(ImVec2 size) {
     dl->AddLine(ImVec2(a.x - g, b.y + g), ImVec2(a.x - g + L, b.y + g), cc, 1.5f * S); dl->AddLine(ImVec2(a.x - g, b.y + g), ImVec2(a.x - g, b.y + g - L), cc, 1.5f * S);
     dl->AddLine(b + ImVec2(g, g), b + ImVec2(g - L, g), cc, 1.5f * S); dl->AddLine(b + ImVec2(g, g), b + ImVec2(g, g - L), cc, 1.5f * S);
 
-    ImTextureID tx = tex_id(A->preview);
+    ImTextureID tx = tex_id(prv ? A->prTex : A->preview);
     if (A->simOn) {
         // "Voir le print" : une tete d'impression dessine chaque ligne de gauche a droite, avec des etincelles
         float dur = ImClamp(H * 0.05f, 5.f, 14.f);
@@ -1447,9 +1531,8 @@ static void preview_area(ImVec2 size) {
             dl->AddLine(ImVec2(a.x - 14 * S, y0 + rh / 2), ImVec2(b.x + 14 * S, y0 + rh / 2), IM_COL32(255, 255, 255, 70), 1 * S);
             dl->AddLine(ImVec2(hx, a.y - 14 * S), ImVec2(hx, b.y + 14 * S), IM_COL32(255, 255, 255, 30), 1 * S);
             int px = ImClamp((int)(frac * W), 0, W - 1);
-            int v = A->res.grid[(size_t)row * W + px];
             ImU32 hc = IM_COL32(255, 255, 255, 255);
-            if (v) { const RGB& c = A->res.pal[v - 1]; hc = IM_COL32(c[0], c[1], c[2], 255); }
+            bool v = cell_col(px, row, hc);
             ImVec2 hp(hx, y0 + rh / 2);
             draw_glow(dl, hp, (v ? 38.f : 20.f) * S, with_alpha(hc, v ? 0.95f : 0.45f));
             dl->AddCircle(hp, 8 * S, IM_COL32(255, 255, 255, 150), 20, 1.2f * S);
@@ -1490,7 +1573,7 @@ static void preview_area(ImVec2 size) {
         float kb2 = ease_out_back((tt - A->encDone - 0.25f) / 0.5f);
         float fy = a.y + (A->res.firstY + 0.5f) * sc;
         ImVec2 pc(a.x + (A->res.firstX + 0.5f) * sc, fy);
-        int v = A->res.grid[(size_t)A->res.firstY * W + A->res.firstX];
+        int v = A->res.grid[(size_t)A->res.firstY * A->res.W + A->res.firstX];
         ImU32 pcol = IM_COL32(255, 255, 255, 255);
         if (v > 0 && v <= (int)A->res.pal.size()) { const RGB& c = A->res.pal[v - 1]; pcol = IM_COL32(c[0], c[1], c[2], 255); }
         // la ligne : fine, blanche, qui s'efface aux deux bouts
@@ -1538,18 +1621,45 @@ static void preview_area(ImVec2 size) {
             dl->AddCircleFilled(ImVec2(lp.x + pw, fy), 2 * S, IM_COL32(255, 255, 255, (int)(160 * ka)));
         }
     }
+    // "Comme le printer" : d'ou vient le dessin, et ce qui ne va pas
+    if (prv && !A->simOn) {
+        std::string l0 = A->prFromImport ? T("COMME LE PRINTER  ·  texte copié relu (300 car. par ligne) + couleurs de l'import",
+                                             "LIKE THE PRINTER  ·  copied text read back (300 chars per line) + import colors")
+                                         : T("COMME LE PRINTER  ·  texte copié relu (300 car. par ligne)  ·  import vide : couleurs de l'image",
+                                             "LIKE THE PRINTER  ·  copied text read back (300 chars per line)  ·  import empty: image colors");
+        std::vector<std::string> bad;
+        if (A->prDiff) bad.push_back(strf(T("%s cases différentes", "%s cells differ"), fmt_n(A->prDiff).c_str()));
+        if (A->prBad) bad.push_back(strf(T("%d morceaux illisibles", "%d unreadable pieces"), A->prBad));
+        if (A->prCut) bad.push_back(strf(T("%d lignes coupées", "%d lines cut"), A->prCut));
+        if (A->prNoColor) bad.push_back(strf(T("%s cases sans couleur", "%s cells without a color"), fmt_n(A->prNoColor).c_str()));
+        if (A->prColDiff) bad.push_back(strf(T("%d couleurs de l'import changées", "%d import colors changed"), A->prColDiff));
+        if (!A->prStop) bad.push_back(T("pas de ./stop", "no ./stop"));
+        std::string l1;
+        for (size_t i = 0; i < bad.size(); i++) { if (i) l1 += "  ·  "; l1 += bad[i]; }
+        if (bad.empty()) l1 = strf(T("Identique au dessin : %d lignes de %d cases, toutes les couleurs à leur place", "Same as the drawing: %d lines of %d cells, every color in place"), H, W);
+        if (colors_stale()) l1 += T("  ·  pas encore importées dans le jeu", "  ·  not imported in the game yet");
+        ImVec2 ta = p + ImVec2(16 * S, size.y - 52 * S), tb = p + ImVec2(16 * S, size.y - 32 * S);
+        dl->AddText(F_SMALL, F_SMALL->FontSize, ta, C_MUTED, l0.c_str());
+        ImFont* f1 = F_MONO;   // trop long pour la largeur : plus petit
+        if (f1->CalcTextSizeA(f1->FontSize, FLT_MAX, 0, l1.c_str()).x > size.x - 32 * S) f1 = F_SMALL;
+        dl->PushClipRect(p, p + size, true);
+        dl->AddText(f1, f1->FontSize, tb, bad.empty() ? C_TEXT : C_BAD, l1.c_str());
+        dl->PopClipRect();
+    }
     // survol : colonne, ligne, caractere
     ImVec2 m = ImGui::GetIO().MousePos;
     if (ImGui::IsItemHovered() && m.x >= a.x && m.y >= a.y && m.x < b.x && m.y < b.y) {
         int x = (int)((m.x - a.x) / sc), y = (int)((m.y - a.y) / sc);
-        x = ImClamp(x, 0, A->res.W - 1);
-        y = ImClamp(y, 0, A->res.H - 1);
+        x = ImClamp(x, 0, W - 1);
+        y = ImClamp(y, 0, H - 1);
         ImVec2 c0 = a + ImVec2(x * sc, y * sc);
         dl->AddLine(ImVec2(c0.x + sc / 2, a.y), ImVec2(c0.x + sc / 2, b.y), IM_COL32(255, 255, 255, 60));
         dl->AddLine(ImVec2(a.x, c0.y + sc / 2), ImVec2(b.x, c0.y + sc / 2), IM_COL32(255, 255, 255, 60));
         dl->AddRect(c0 - ImVec2(1, 1), c0 + ImVec2(sc, sc) + ImVec2(1, 1), IM_COL32(255, 255, 255, 255), 0, 0, 1.5f * S);
-        int v = A->res.grid[(size_t)y * A->res.W + x];
-        std::string code = v ? enc_codes()[v - 1] : "0";
+        int v;   // numero du marker (0 vide, -1 illisible)
+        if (prv) { int c = A->prCell[(size_t)y * W + x]; v = c >= 0 ? c + 1 : (c == -1 ? 0 : -1); }
+        else v = A->res.grid[(size_t)y * W + x];
+        std::string code = v > 0 ? enc_codes()[(size_t)v - 1] : (v == 0 ? "0" : "?");
         std::string info = strf("%s %d  ·  %s %d  ·  %s %s  ·  %s %d", T("Colonne", "Column"), x, T("Ligne", "Line"), y,
                                 T("caractère", "char"), code.c_str(), "marker", v);
         dl->AddText(F_MONO, F_MONO->FontSize, p + ImVec2(16 * S, 12 * S), C_TEXT, info.c_str());
@@ -1682,8 +1792,10 @@ static void page_encoder() {
                     ch |= toggle(T("Texte normal si compressé = plus long##rlea", "Plain text if compressed = longer##rlea"), &A->rleAuto);
                     tip("Une photo (beaucoup de pixels tous différents) est PLUS LONGUE une fois compressée.\nOn donne alors le texte normal, en entier (jamais un mélange).\nSi tu le coches pas, le texte reste compressé même s'il est plus long.", "A photo (many different pixels) gets LONGER once compressed.\nThe plain text is given instead, in full (never a mix).\nIf unchecked, the text stays compressed even when longer.");
                 }
-                ch |= toggle(T("Garder la ligne normale si plus courte##rlek", "Keep the plain line when shorter##rlek"), &A->rleKeep);
-                tip("Quand les pixels sont tous différents, la ligne compressée est plus longue.\nOn garde alors la ligne normale (sans « : »). Ton lecteur doit gérer les deux.", "When all pixels differ, the compressed line is longer.\nThe plain line (without « : ») is kept instead. Your reader must handle both.");
+                if (IS_TEST) {   // enlevee de la version officielle (a la demande)
+                    ch |= toggle(T("Garder la ligne normale si plus courte##rlek", "Keep the plain line when shorter##rlek"), &A->rleKeep);
+                    tip("Quand les pixels sont tous différents, la ligne compressée est plus longue.\nOn garde alors la ligne normale (sans « : »). Ton lecteur doit gérer les deux.", "When all pixels differ, the compressed line is longer.\nThe plain line (without « : ») is kept instead. Your reader must handle both.");
+                }
             }
         }
         if (ch) { A->dirtyEnc = true; A->encAt = now() + 0.05f; mark_dirty(); }
@@ -1763,6 +1875,16 @@ static void page_encoder() {
     bool bSim = button(A->simOn ? T("Arrêter##sim", "Stop##sim") : T("Voir le print##sim", "Watch the print##sim")); hint("Simule le print ligne par ligne, pour voir l'ordre de dessin.", "Simulates the print line by line, to see the drawing order."); if (bSim && need_result()) {
         A->simOn = !A->simOn;
         A->simT0 = now();
+    }
+    ImGui::SameLine();
+    bool bPr = button(A->viewPrinter ? T("Voir l'image##prv", "Show the image##prv") : T("Comme le printer##prv", "Like the printer##prv"), A->viewPrinter);
+    hint("Redessine le texte copié comme le printer du jeu le lit (300 caractères par ligne au plus), avec les couleurs de l'onglet Import.\n"
+         "Rien ne vient de l'image : une erreur dans le texte ou dans l'import se voit ici (cases en magenta = sans couleur).",
+         "Redraws the copied text the way the game's printer reads it (at most 300 characters per line), with the Import tab's colors.\n"
+         "Nothing comes from the image: a mistake in the text or in the import shows here (magenta cells = no color).");
+    if (bPr && need_result()) {
+        A->viewPrinter = !A->viewPrinter;
+        if (A->viewPrinter) build_printer_view();
     }
     bool bCc = button(T("Copier les couleurs (hex)##cc", "Copy colors (hex)##cc")); hint("Copie les codes couleur (hex), une par ligne.", "Copies the colour codes (hex), one per line."); if (bCc && need_result()) {
         clipboard_set_text(palette_hex(A->res));
@@ -2664,6 +2786,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
             if (frames == 40 && GetEnvironmentVariableW(L"CV2_SIM", nullptr, 0) > 0) { A->simOn = true; A->simT0 = now(); }
             if (frames == 45 && GetEnvironmentVariableW(L"CV2_FRESH", nullptr, 0) > 0) A->importedHash = colors_hash(A->colors);  // simule "deja importe"
             if (frames == 45 && GetEnvironmentVariableW(L"CV2_CALC", nullptr, 0) > 0) A->showCalc = true;  // montre le calcul des lignes
+            if (frames == 45 && GetEnvironmentVariableW(L"CV2_BADCOLOR", nullptr, 0) > 0 && A->colors.size() > 1) {  // simule un import abime
+                A->colors[0] = RGB{255, 0, 0};
+                A->colors.pop_back();
+            }
+            if (frames == 45 && GetEnvironmentVariableW(L"CV2_PRINTER", nullptr, 0) > 0) A->viewPrinter = true;  // vue "Comme le printer"
             if (frames == 45 && GetEnvironmentVariableW(L"CV2_STALEPAGE", nullptr, 0) > 0) A->page = P_IMPORT;
             if (frames == 45 && GetEnvironmentVariableW(L"CV2_RUNTEST", nullptr, 0) > 0) {  // un vrai lancement, mais avec une seule etape "attendre" : aucun clic, aucune frappe
                 Step w; w.type = ST_WAIT; w.wait = 0.05f;
@@ -2677,8 +2804,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
             }
             static int endFrame = [] { wchar_t b[16] = L""; return GetEnvironmentVariableW(L"CV2_FRAMES", b, 16) ? ImMax(120, _wtoi(b)) : 120; }();
             if (frames == endFrame) {
-                std::string out = strf("{\"rows\": %d, \"colors\": %d, \"import_colors\": %d, \"first_line\": %d, \"page\": %d, \"lang\": %d, \"restored\": \"%s\", \"test\": %d, \"raw_len\": %zu, \"rle_len\": %zu, \"rle_ok\": %d, \"stale\": %d, \"filled\": %d, \"size\": \"%dx%d\", \"bg\": %d, \"text_len\": %zu, \"rle_active\": %d, \"padded\": %d, \"first\": \"%d,%d\", \"join_changed\": %d, \"join_mode\": %d, \"rle_max\": %d, \"fill\": %d, \"chk_short\": %d, \"chk_long\": %d, \"chk_bad\": %d, \"need_rle\": %d, \"chk_chars\": %d, \"max_line\": %d, \"fit_rows\": %d, \"fit_px\": %d}\n",
-                                       A->res.H, (int)A->res.pal.size(), (int)A->colors.size(), A->res.firstY, (int)A->page, g_lang, g_restored.c_str(), (int)IS_TEST, A->rawLen, A->rleLen, (int)A->rleOk, (int)colors_stale(), A->res.filled, A->res.W, A->res.H, (int)A->res.hasBg, use_rle() ? A->rleLen : A->rawLen, (int)use_rle(), (int)A->res.padded, A->res.firstX, A->res.firstY, A->joinChanged, A->joinMode, A->rleMax, A->fillCount, A->chkShort, A->chkLong, A->chkBad, (int)A->needRle, A->chkChars, A->maxLine, A->fitRows, A->fitPx);
+                std::string out = strf("{\"rows\": %d, \"colors\": %d, \"import_colors\": %d, \"first_line\": %d, \"page\": %d, \"lang\": %d, \"restored\": \"%s\", \"test\": %d, \"raw_len\": %zu, \"rle_len\": %zu, \"rle_ok\": %d, \"stale\": %d, \"filled\": %d, \"size\": \"%dx%d\", \"bg\": %d, \"text_len\": %zu, \"rle_active\": %d, \"padded\": %d, \"first\": \"%d,%d\", \"join_changed\": %d, \"join_mode\": %d, \"rle_max\": %d, \"fill\": %d, \"chk_short\": %d, \"chk_long\": %d, \"chk_bad\": %d, \"need_rle\": %d, \"chk_chars\": %d, \"max_line\": %d, \"fit_rows\": %d, \"fit_px\": %d, \"pr_size\": \"%dx%d\", \"pr_diff\": %d, \"pr_bad\": %d, \"pr_cut\": %d, \"pr_nocolor\": %d, \"pr_coldiff\": %d, \"pr_stop\": %d, \"pr_import\": %d}\n",
+                                       A->res.H, (int)A->res.pal.size(), (int)A->colors.size(), A->res.firstY, (int)A->page, g_lang, g_restored.c_str(), (int)IS_TEST, A->rawLen, A->rleLen, (int)A->rleOk, (int)colors_stale(), A->res.filled, A->res.W, A->res.H, (int)A->res.hasBg, use_rle() ? A->rleLen : A->rawLen, (int)use_rle(), (int)A->res.padded, A->res.firstX, A->res.firstY, A->joinChanged, A->joinMode, A->rleMax, A->fillCount, A->chkShort, A->chkLong, A->chkBad, (int)A->needRle, A->chkChars, A->maxLine, A->fitRows, A->fitPx,
+                                       A->prW, A->prH, A->prDiff, A->prBad, A->prCut, A->prNoColor, A->prColDiff, (int)A->prStop, (int)A->prFromImport);
                 write_file(selftest, out);
                 if (GetEnvironmentVariableW(L"CV2_DUMP", nullptr, 0) > 0) {  // pour les verifications : le texte et les couleurs tels qu'ils sont encodes
                     write_file(std::wstring(selftest) + L".rows.txt", join_rows(A->plainRows.empty() ? A->res.rows : A->plainRows));
@@ -2697,6 +2825,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     ImGui_ImplWin32_Shutdown();
     ImGui::DestroyContext();
     safe_release(A->preview);
+    safe_release(A->prTex);
     safe_release(g_backdrop);
     safe_release(g_glow);
     cleanup_rtv();
