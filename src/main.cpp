@@ -834,6 +834,8 @@ static void set_palette_text(const std::string& t);
 // a la ligne suivante). On garde une marge : aucune ligne du texte ne depasse LINE_MAX_CHARS.
 static const int LINE_MAX_CHARS = 280;
 static const int PRINTER_READ_CHARS = 300;   // ce que le printer du jeu lit d'une ligne (environ)
+// largeur du print (cases par ligne) : la taille du canvas avec Canvas complet, sinon la largeur de l'image
+static int print_width() { return A->res.W; }
 // les lignes a copier / enregistrer : compressees (si active), sinon normales
 static bool rle_wanted() { return A->rle || A->needRle; }  // l'option "Compresser" est cochee (ou obligatoire : markers a 2 chiffres)
 static bool use_rle() { return rle_wanted() && A->rleActive; }          // et le texte donne est bien le compresse
@@ -920,7 +922,7 @@ static void run_encode() {
             // les lignes du texte : celles du dessin ; moyen 2 : une case en plus a droite des lignes a coupure a meme marker
             A->textRows = A->res.rows;
             // chaque ligne doit faire la largeur du print (taille du canvas) ; plus courte = le dernier morceau est rallonge
-            A->fillCount = fill_short_rows(A->textRows, A->canvasSize);   // automatique
+            A->fillCount = fill_short_rows(A->textRows, print_width());   // automatique
             if (A->joinMode == 2) A->joinChanged = add_clearance_cells(A->textRows, (int)A->res.pal.size());
             // les lignes du texte normal : un marker a 2 chiffres (apres le z) est ecrit en entier ("10")
             A->plainRows.clear();
@@ -955,8 +957,8 @@ static void run_encode() {
             for (auto& ln : out_rows()) {
                 int c = line_cells(ln);
                 if (c < 0) A->chkBad++;
-                else if (c < A->canvasSize) A->chkShort++;
-                else if (c > A->canvasSize) A->chkLong++;
+                else if (c < print_width()) A->chkShort++;
+                else if (c > print_width()) A->chkLong++;
                 A->maxLine = ImMax(A->maxLine, (int)ln.size());
                 if ((int)ln.size() > LINE_MAX_CHARS) A->chkChars++;
             }
@@ -972,7 +974,7 @@ static void run_encode() {
         A->textPreview = t;
         {   // le calcul de chaque ligne : tous les {Nombre} additionnes, pour pouvoir le refaire a la main
             std::string c = strf(T("Chaque ligne doit faire %d cases, et au plus %d caractères (le printer en lit environ 300).\n\n",
-                                   "Each line must be %d cells, and at most %d characters (the printer reads about 300).\n\n"), A->canvasSize, LINE_MAX_CHARS);
+                                   "Each line must be %d cells, and at most %d characters (the printer reads about 300).\n\n"), print_width(), LINE_MAX_CHARS);
             int badLines = 0;
             for (size_t i = 0; i < rows.size(); i++) {
                 const std::string& ln = rows[i];
@@ -1001,7 +1003,7 @@ static void run_encode() {
                 }
                 c += strf(" = %d", tot);
                 bool bad = false;
-                if (tot != A->canvasSize) { c += strf(T("   <- PAS %d", "   <- NOT %d"), A->canvasSize); bad = true; }
+                if (tot != print_width()) { c += strf(T("   <- PAS %d", "   <- NOT %d"), print_width()); bad = true; }
                 if ((int)ln.size() > LINE_MAX_CHARS) { c += T("   <- TROP DE CARACTÈRES", "   <- TOO MANY CHARACTERS"); bad = true; }
                 badLines += bad;
                 c += '\n';
@@ -1734,7 +1736,7 @@ static void page_encoder() {
             ImGui::SameLine(0, 14 * S);
             ImGui::SetNextItemWidth(70 * S);
             if (ImGui::InputInt("##cvsn", &A->canvasSize, 0, 0)) { A->canvasSize = ImClamp(A->canvasSize, 4, 2048); ch = true; }
-            tip("Taille du print en cases (= largeur de chaque ligne). Sert aussi à la vérif des lignes, même sans Canvas complet.\nAvec Canvas complet, le texte couvre toujours tout le canvas (taille × taille) : l'image est mise au centre et le reste est rempli de 0.\nAinsi le printer a assez de caractères pour finir le print, même avec une image plus petite que le canvas.\nUne image déjà plus grande que le canvas n'est jamais coupée.", "Print size in cells (= width of each line). Also used to check the lines, even without Full canvas.\nWith Full canvas, the text always covers the whole canvas (size × size): the image is centered and the rest is filled with 0.\nSo the printer has enough characters to finish the print, even with an image smaller than the canvas.\nAn image already larger than the canvas is never cropped.");
+            tip("Taille du canvas en cases. Avec Canvas complet, c'est la largeur de chaque ligne ; sans, chaque ligne fait la largeur de l'image.\nAvec Canvas complet, le texte couvre toujours tout le canvas (taille × taille) : l'image est mise au centre et le reste est rempli de 0.\nAinsi le printer a assez de caractères pour finir le print, même avec une image plus petite que le canvas.\nUne image déjà plus grande que le canvas n'est jamais coupée.", "Canvas size in cells. With Full canvas it is the width of each line; without it, each line is as wide as the image.\nWith Full canvas, the text always covers the whole canvas (size × size): the image is centered and the rest is filled with 0.\nSo the printer has enough characters to finish the print, even with an image smaller than the canvas.\nAn image already larger than the canvas is never cropped.");
             // coupure entre deux lignes : le marker qui finit une ligne ne doit pas etre celui par lequel commence la suivante
             muted(T("Retour à la ligne (même marker des 2 côtés = trait)", "Line return (same marker on both sides = stroke)"), leftW - 40 * S);
             {
@@ -1759,8 +1761,8 @@ static void page_encoder() {
                 int nl = (int)out_rows().size();
                 bool bad = A->chkShort > 0 || A->chkBad > 0 || A->chkChars > 0;
                 std::string v = (A->chkShort == 0 && A->chkLong == 0 && A->chkBad == 0)
-                                    ? strf(T("Vérif : les %d lignes font %d cases", "Check: all %d lines are %d cells"), nl, A->canvasSize)
-                                    : strf(T("Vérif : %d ligne(s) < %d · %d ligne(s) > %d", "Check: %d line(s) < %d · %d line(s) > %d"), A->chkShort, A->canvasSize, A->chkLong, A->canvasSize);
+                                    ? strf(T("Vérif : les %d lignes font %d cases", "Check: all %d lines are %d cells"), nl, print_width())
+                                    : strf(T("Vérif : %d ligne(s) < %d · %d ligne(s) > %d", "Check: %d line(s) < %d · %d line(s) > %d"), A->chkShort, print_width(), A->chkLong, print_width());
                 if (A->chkBad > 0) v += strf(T(" · %d abîmée(s)", " · %d broken"), A->chkBad);
                 if (A->fillCount > 0) v += strf(T(" · %d complétée(s)", " · %d filled"), A->fillCount);
                 // les caracteres par ligne : le printer n'en lit qu'environ 300
@@ -1772,7 +1774,7 @@ static void page_encoder() {
                 ImGui::TextWrapped("%s", v.c_str());
                 ImGui::PopTextWrapPos();
                 ImGui::PopStyleColor();
-                tip("Automatique : pour chaque ligne du texte copié, on additionne les {Nombre} de :{Marker}.{Nombre}: et on compare à la largeur du print (taille du canvas).\nSi une ligne fait moins, son dernier morceau est rallongé jusqu'au bout : ex. il manque 3 cases et la ligne finit par :m.2: → elle finit par :m.5:.\nPlus longues = normal avec Case +.\nLe printer ne lit qu'environ 300 caractères par ligne (puis il passe à la ligne suivante) : aucune ligne ne dépasse 280.\nUne ligne compressée trop longue est raccourcie toute seule : ses plus petits détails prennent la couleur voisine la plus proche.", "Automatic: for each line of the copied text, the {Number}s of :{Marker}.{Number}: are added up and compared with the print width (canvas size).\nIf a line is shorter, its last piece is stretched to the end: e.g. 3 cells missing and the line ends with :m.2: → it ends with :m.5:.\nLonger = normal with Cell +.\nThe printer only reads about 300 characters per line (then it moves to the next line): no line goes over 280.\nA compressed line that is too long is shortened automatically: its smallest details take the nearest neighbour colour.");
+                tip("Automatique : pour chaque ligne du texte copié, on additionne les {Nombre} de :{Marker}.{Nombre}: et on compare à la largeur du print (taille du canvas, ou largeur de l'image sans Canvas complet).\nSi une ligne fait moins, son dernier morceau est rallongé jusqu'au bout : ex. il manque 3 cases et la ligne finit par :m.2: → elle finit par :m.5:.\nPlus longues = normal avec Case +.\nLe printer ne lit qu'environ 300 caractères par ligne (puis il passe à la ligne suivante) : aucune ligne ne dépasse 280.\nUne ligne compressée trop longue est raccourcie toute seule : ses plus petits détails prennent la couleur voisine la plus proche.", "Automatic: for each line of the copied text, the {Number}s of :{Marker}.{Number}: are added up and compared with the print width (canvas size, or image width without Full canvas).\nIf a line is shorter, its last piece is stretched to the end: e.g. 3 cells missing and the line ends with :m.2: → it ends with :m.5:.\nLonger = normal with Cell +.\nThe printer only reads about 300 characters per line (then it moves to the next line): no line goes over 280.\nA compressed line that is too long is shortened automatically: its smallest details take the nearest neighbour colour.");
             }
             ch |= toggle(T("Compresser  :A.99:c.12:##rle", "Compress  :A.99:c.12:##rle"), &A->rle);
             tip("Chaque suite s'écrit :{Marker}.{Nombre}: (le marker, puis combien de fois il est utilisé).\n0000AAAAcc devient :0.4:A.4:c.2:", "Each run is written :{Marker}.{Number}: (the marker, then how many times it is used).\n0000AAAAcc becomes :0.4:A.4:c.2:");
