@@ -28,8 +28,7 @@ Get `CV2Printer.exe` from the [Releases](../../releases) page and run it. Nothin
 You need Visual Studio with the C++ tools (MSVC) and the Windows SDK.
 
 ```
-build.bat           → CV2Printer.exe       (official version)
-build.bat test      → CV2Printer-Test.exe  (test version)
+build.bat           → CV2Printer.exe
 ```
 
 Add `nopause` to skip the pause at the end. The `.exe` is created in the folder above the repository.
@@ -89,8 +88,7 @@ Prends `CV2Printer.exe` sur la page [Releases](../../releases) et lance-le. Rien
 Il faut Visual Studio avec les outils C++ (MSVC) et le Windows SDK.
 
 ```
-build.bat           → CV2Printer.exe       (la version officielle)
-build.bat test      → CV2Printer-Test.exe  (la version test)
+build.bat           → CV2Printer.exe
 ```
 
 Ajoute `nopause` pour ne pas attendre à la fin. Le `.exe` est créé dans le dossier au-dessus du dépôt.
