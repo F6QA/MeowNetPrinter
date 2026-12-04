@@ -1,0 +1,59 @@
+{
+  "lang": "en",
+  "import": {
+    "steps": [
+      {
+        "type": "click",
+        "name": "1",
+        "x": 960,
+        "y": 534
+      },
+      {
+        "type": "click",
+        "name": "1",
+        "x": 286,
+        "y": 362
+      },
+      {
+        "type": "click",
+        "name": "1",
+        "x": 1368,
+        "y": 858
+      },
+      {
+        "type": "click",
+        "name": "1",
+        "x": 1352,
+        "y": 670
+      },
+      {
+        "type": "key",
+        "key": "Ctrl+A"
+      },
+      {
+        "type": "type",
+        "fmt": "hex"
+      },
+      {
+        "type": "click",
+        "name": "1",
+        "x": 1366,
+        "y": 768
+      },
+      {
+        "type": "key",
+        "key": "Échap"
+      },
+      {
+        "type": "click",
+        "name": "1",
+        "x": 887,
+        "y": 531,
+        "btn": "right"
+      }
+    ],
+    "pause": 0.2,
+    "countdown": 0,
+    "method": "paste"
+  }
+}

@@ -12,3 +12,6 @@ build/
 cv2printer*.json
 last_image*.png
 derniere_image*.png
+
+# ready-made color import clicks for 1920x1080 screens / clics tout prets pour les ecrans 1920x1080
+!clicks-1920x1080/cv2printer.json
