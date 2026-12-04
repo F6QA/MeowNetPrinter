@@ -11,6 +11,8 @@ A Windows app for Luna, the CV2 printer in MeowNet. It turns an image into text 
 
 Get `LunaEncoder.exe` from the [Releases](../../releases) page and run it. Nothing to install.
 
+**In MeowNet:** don't forget to get all the Luna Printer inventions.
+
 **Screen in 1920x1080?** The [clicks-1920x1080](clicks-1920x1080) folder has ready-made color import clicks. Put its `cv2printer.json` next to `LunaEncoder.exe` before the first launch, with MeowNet fullscreen.
 
 ## Features
@@ -73,6 +75,8 @@ Appli Windows pour Luna, le printer CV2 de MeowNet. Elle transforme une image en
 ### Télécharger
 
 Prends `LunaEncoder.exe` sur la page [Releases](../../releases) et lance-le. Rien à installer.
+
+**Dans MeowNet :** n'oublie pas de prendre toutes les inventions de Luna Printer.
 
 **Écran en 1920x1080 ?** Le dossier [clicks-1920x1080](clicks-1920x1080) contient les clics de l'import des couleurs tout prêts. Mets son `cv2printer.json` à côté de `LunaEncoder.exe` avant le premier lancement, avec MeowNet en plein écran.
 
