@@ -1493,7 +1493,9 @@ static void preview_area(ImVec2 size) {
         col = IM_COL32(c[0], c[1], c[2], 255);
         return true;
     };
-    float padB = prv && !A->simOn ? 62 * S : pad;   // "Comme le printer" : de la place en bas pour les 2 lignes d'info
+    // de la place en bas pour le texte : 2 lignes d'info pour "Comme le printer", la progression pendant "Voir le print"
+    // (sinon le coin de l'image tombe sur le texte) ; la place change en douceur, l'image ne saute pas
+    float padB = anim_to(ImGui::GetID("padB"), A->simOn ? 50 * S : (prv ? 62 * S : pad), 10.f);
     float sc = ImMin((size.x - 2 * pad) / W, (size.y - pad - padB) / H);
     ImVec2 isz(W * sc, H * sc);
     ImVec2 a = p + ImVec2((size.x - isz.x) * 0.5f, pad + (size.y - pad - padB - isz.y) * 0.5f), b = a + isz;
@@ -1550,7 +1552,9 @@ static void preview_area(ImVec2 size) {
         dl->AddRectFilled(pa, pa + ImVec2(pw, 3 * S), IM_COL32(255, 255, 255, 25), 2 * S);
         dl->AddRectFilled(pa, pa + ImVec2(pw * f, 3 * S), IM_COL32(255, 255, 255, 220), 2 * S);
         draw_glow(dl, pa + ImVec2(pw * f, 1.5f * S), 12 * S, IM_COL32(255, 255, 255, 160));
-        std::string info = f >= 1 ? T("Fini !", "Done!") : strf("%s %d / %d  ·  %d %%", T("Ligne", "Line"), row, H, (int)(f * 100));
+        // largeur fixe (police mono) : le texte ne bouge plus quand les nombres gagnent un chiffre
+        int nd = (int)std::to_string(H).size();
+        std::string info = f >= 1 ? T("Fini !", "Done!") : strf("%s %*d / %d  ·  %3d %%", T("Ligne", "Line"), nd, row, H, (int)(f * 100));
         dl->AddText(F_MONO, F_MONO->FontSize, p + ImVec2(16 * S, size.y - 32 * S), C_TEXT, info.c_str());
         if (f >= 1 && t - A->simT0 > dur + 1.5f) A->simOn = false;
     } else {
@@ -1662,7 +1666,9 @@ static void preview_area(ImVec2 size) {
         if (prv) { int c = A->prCell[(size_t)y * W + x]; v = c >= 0 ? c + 1 : (c == -1 ? 0 : -1); }
         else v = A->res.grid[(size_t)y * W + x];
         std::string code = v > 0 ? enc_codes()[(size_t)v - 1] : (v == 0 ? "0" : "?");
-        std::string info = strf("%s %d  ·  %s %d  ·  %s %s  ·  %s %d", T("Colonne", "Column"), x, T("Ligne", "Line"), y,
+        // largeur fixe (police mono) : le texte ne bouge plus quand la souris passe de 9 a 10 ou de 99 a 100
+        int ndx = (int)std::to_string(W - 1).size(), ndy = (int)std::to_string(H - 1).size();
+        std::string info = strf("%s %*d  ·  %s %*d  ·  %s %-2s  ·  %s %d", T("Colonne", "Column"), ndx, x, T("Ligne", "Line"), ndy, y,
                                 T("caractère", "char"), code.c_str(), "marker", v);
         dl->AddText(F_MONO, F_MONO->FontSize, p + ImVec2(16 * S, 12 * S), C_TEXT, info.c_str());
     }
