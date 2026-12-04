@@ -87,6 +87,19 @@ static ID3D11ShaderResourceView* make_texture(const uint8_t* rgba, int w, int h)
 }
 static ImTextureID tex_id(ID3D11ShaderResourceView* s) { return (ImTextureID)(intptr_t)s; }
 
+// zoom de l'apercu : les cases restent nettes quand on les agrandit (sinon la carte graphique les lisse)
+static ID3D11SamplerState* g_sharpSamp = nullptr;
+static void cb_sharp_pixels(const ImDrawList*, const ImDrawCmd*) {
+    if (!g_sharpSamp) {
+        D3D11_SAMPLER_DESC d{};
+        d.Filter = D3D11_FILTER_MIN_LINEAR_MAG_MIP_POINT;   // reduite : lissee comme avant ; agrandie : des carres nets
+        d.AddressU = d.AddressV = d.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        d.ComparisonFunc = D3D11_COMPARISON_ALWAYS;
+        g_dev->CreateSamplerState(&d, &g_sharpSamp);
+    }
+    if (g_sharpSamp) g_ctx->PSSetSamplers(0, 1, &g_sharpSamp);
+}
+
 // copie de l'image affichee dans un PNG (sert au test automatique)
 static void save_backbuffer(const std::wstring& path) {
     ID3D11Texture2D* back = nullptr;
@@ -544,6 +557,10 @@ struct App {
     std::string prKey;                 // couleurs du dernier dessin (on le refait quand l'import change)
     std::vector<int> prCell;           // les cases relues (-1 vide, -2 illisible, sinon marker 0-based)
     std::vector<RGB> prPal;            // les couleurs utilisees pour le dessin (import, ou image si l'import est vide)
+    // zoom de l'apercu : molette = zoom sous la souris, glisser = se deplacer, double-clic = image entiere
+    float zoom = 1.f;
+    ImVec2 zoomOff = ImVec2(0, 0);     // decalage de l'image (pixels ecran) par rapport au centre
+    int zoomW = 0, zoomH = 0;          // taille du dessin zoome (une autre taille remet le zoom a 1)
     bool simOn = false;
     float simT0 = 0;
     std::vector<RGB> vivid;    // les couleurs les plus vives de l'image (pour le fond et le logo)
@@ -1445,7 +1462,9 @@ static void preview_area(ImVec2 size) {
         for (float x = p.x + 14 * S; x < p.x + size.x - 6 * S; x += 22 * S)
             dl->AddRectFilled(ImVec2(x, y), ImVec2(x + 1.5f * S, y + 1.5f * S), IM_COL32(255, 255, 255, 16));
     dl->AddRect(p, p + size, C_LINE, 12 * S);
-    ImGui::Dummy(size);
+    ImGui::InvisibleButton("##preview", size);   // un bouton invisible : il recoit la molette et le glisser du zoom
+    bool pvHov = ImGui::IsItemHovered(), pvAct = ImGui::IsItemActive();
+    ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);   // la molette zoome l'apercu au lieu de faire defiler la page
     if (!A->preview || A->res.W == 0) {
         // zone vide : cadre en pointilles qui defile + une petite image en pixels qui s'imprime et flotte
         ImVec2 za = p + ImVec2(36, 30) * S, zb = p + size - ImVec2(36, 30) * S;
@@ -1496,9 +1515,35 @@ static void preview_area(ImVec2 size) {
     // de la place en bas pour le texte : 2 lignes d'info pour "Comme le printer", la progression pendant "Voir le print"
     // (sinon le coin de l'image tombe sur le texte) ; la place change en douceur, l'image ne saute pas
     float padB = anim_to(ImGui::GetID("padB"), A->simOn ? 50 * S : (prv ? 62 * S : pad), 10.f);
-    float sc = ImMin((size.x - 2 * pad) / W, (size.y - pad - padB) / H);
+    float sc0 = ImMin((size.x - 2 * pad) / W, (size.y - pad - padB) / H);   // l'image entiere
+    ImVec2 actr = p + ImVec2(size.x * 0.5f, pad + (size.y - pad - padB) * 0.5f);   // centre de la zone de l'image
+    // zoom : molette = zoom la ou est la souris, glisser (clic gauche) = se deplacer, double-clic = l'image entiere
+    if (A->zoomW != W || A->zoomH != H) { A->zoom = 1; A->zoomOff = ImVec2(0, 0); A->zoomW = W; A->zoomH = H; }
+    ImGuiIO& io = ImGui::GetIO();
+    float zmax = ImMax(1.f, 48 * S / sc0);   // au plus : une case de 48 pixels
+    if (pvHov && io.MouseWheel != 0) {
+        float nz = ImClamp(A->zoom * powf(1.25f, io.MouseWheel), 1.f, zmax);
+        float s0 = sc0 * A->zoom, s1 = sc0 * nz;
+        ImVec2 a0 = actr - ImVec2((float)W, (float)H) * (s0 * 0.5f) + A->zoomOff;
+        ImVec2 u = (io.MousePos - a0) / s0;   // le point du dessin sous la souris...
+        A->zoomOff = io.MousePos - u * s1 - (actr - ImVec2((float)W, (float)H) * (s1 * 0.5f));   // ...y reste apres le zoom
+        A->zoom = nz;
+    }
+    if (pvAct && A->zoom > 1.001f && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2 * S)) A->zoomOff += io.MouseDelta;
+    if (pvHov && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) { A->zoom = 1; A->zoomOff = ImVec2(0, 0); }
+    bool zoomed = A->zoom > 1.001f;
+    if (!zoomed) A->zoomOff = ImVec2(0, 0);
+    if (zoomed && (pvHov || pvAct)) ImGui::SetMouseCursor(pvAct ? ImGuiMouseCursor_ResizeAll : ImGuiMouseCursor_Hand);
+    float sc = sc0 * A->zoom;
     ImVec2 isz(W * sc, H * sc);
-    ImVec2 a = p + ImVec2((size.x - isz.x) * 0.5f, pad + (size.y - pad - padB - isz.y) * 0.5f), b = a + isz;
+    // l'image couvre toujours le centre de la zone : on ne peut pas la perdre en la deplacant
+    A->zoomOff.x = ImClamp(A->zoomOff.x, -isz.x * 0.5f, isz.x * 0.5f);
+    A->zoomOff.y = ImClamp(A->zoomOff.y, -isz.y * 0.5f, isz.y * 0.5f);
+    ImVec2 a = actr - isz * 0.5f + A->zoomOff, b = a + isz;
+    // zoome : l'image reste dans sa zone, les textes du haut et du bas restent sur le fond sombre
+    ImVec2 za = p + ImVec2(6 * S, 32 * S), zb = p + size - ImVec2(6 * S, (A->simOn || prv) ? padB - 2 * S : 6 * S);
+    if (zoomed) dl->PushClipRect(za, zb, true);
+    float simF = 0; int simRow = 0;   // "Voir le print" : avancement, pour la barre et le texte (dessines apres l'image)
     // l'image arrive avec un petit rebond apres chaque calcul
     float kin = ease_out_back((t - A->encDone) / 0.55f);
     ImVec2 ctr = (a + b) * 0.5f;
@@ -1517,6 +1562,7 @@ static void preview_area(ImVec2 size) {
     dl->AddLine(b + ImVec2(g, g), b + ImVec2(g - L, g), cc, 1.5f * S); dl->AddLine(b + ImVec2(g, g), b + ImVec2(g, g - L), cc, 1.5f * S);
 
     ImTextureID tx = tex_id(prv ? A->prTex : A->preview);
+    if (zoomed) dl->AddCallback(cb_sharp_pixels, nullptr);   // cases nettes
     if (A->simOn) {
         // "Voir le print" : une tete d'impression dessine chaque ligne de gauche a droite, avec des etincelles
         float dur = ImClamp(H * 0.05f, 5.f, 14.f);
@@ -1546,16 +1592,7 @@ static void preview_area(ImVec2 size) {
             float fl = clamp01(1 - (t - A->simT0 - dur) / 0.7f);
             draw_glow(dl, a - isz * 0.15f, b + isz * 0.15f, IM_COL32(255, 255, 255, (int)(90 * fl)));
         }
-        // barre de progression en bas de l'apercu
-        ImVec2 pa(p.x + 16 * S, p.y + size.y - 10 * S);
-        float pw = size.x - 32 * S;
-        dl->AddRectFilled(pa, pa + ImVec2(pw, 3 * S), IM_COL32(255, 255, 255, 25), 2 * S);
-        dl->AddRectFilled(pa, pa + ImVec2(pw * f, 3 * S), IM_COL32(255, 255, 255, 220), 2 * S);
-        draw_glow(dl, pa + ImVec2(pw * f, 1.5f * S), 12 * S, IM_COL32(255, 255, 255, 160));
-        // largeur fixe (police mono) : le texte ne bouge plus quand les nombres gagnent un chiffre
-        int nd = (int)std::to_string(H).size();
-        std::string info = f >= 1 ? T("Fini !", "Done!") : strf("%s %*d / %d  ·  %3d %%", T("Ligne", "Line"), nd, row, H, (int)(f * 100));
-        dl->AddText(F_MONO, F_MONO->FontSize, p + ImVec2(16 * S, size.y - 32 * S), C_TEXT, info.c_str());
+        simF = f; simRow = row;
         if (f >= 1 && t - A->simT0 > dur + 1.5f) A->simOn = false;
     } else {
         dl->AddImage(tx, da, db, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, (int)(255 * clamp01((t - A->encDone) / 0.25f))));
@@ -1569,11 +1606,38 @@ static void preview_area(ImVec2 size) {
             draw_glow(dl, ImVec2(a.x - 30 * S, yy - 12 * S), ImVec2(b.x + 30 * S, yy + 12 * S), IM_COL32(255, 255, 255, (int)(60 * al)));
         }
     }
-    dl->PushClipRect(p, p + size, true);
+    if (zoomed) {
+        dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);   // retour au lissage normal pour le reste
+        // assez gros : une grille fine entre les cases, pour les compter (seulement la partie visible)
+        if (sc >= 10 * S) {
+            int x0 = ImMax(0, (int)((za.x - a.x) / sc)), x1 = ImMin(W, (int)((zb.x - a.x) / sc) + 1);
+            int y0 = ImMax(0, (int)((za.y - a.y) / sc)), y1 = ImMin(H, (int)((zb.y - a.y) / sc) + 1);
+            ImU32 gc = IM_COL32(0, 0, 0, (int)(70 * clamp01((sc - 10 * S) / (8 * S))));
+            for (int x = x0; x <= x1; x++) dl->AddLine(ImVec2(a.x + x * sc, a.y + y0 * sc), ImVec2(a.x + x * sc, a.y + y1 * sc), gc, 1);
+            for (int y = y0; y <= y1; y++) dl->AddLine(ImVec2(a.x + x0 * sc, a.y + y * sc), ImVec2(a.x + x1 * sc, a.y + y * sc), gc, 1);
+        }
+        dl->PopClipRect();
+        dl->PushClipRect(p, p + size, true);   // le reste (reperes, textes) : dans l'apercu
+    }
+    if (A->simOn || simF >= 1) {
+        // barre de progression en bas de l'apercu
+        ImVec2 pa(p.x + 16 * S, p.y + size.y - 10 * S);
+        float pw = size.x - 32 * S;
+        dl->AddRectFilled(pa, pa + ImVec2(pw, 3 * S), IM_COL32(255, 255, 255, 25), 2 * S);
+        dl->AddRectFilled(pa, pa + ImVec2(pw * simF, 3 * S), IM_COL32(255, 255, 255, 220), 2 * S);
+        draw_glow(dl, pa + ImVec2(pw * simF, 1.5f * S), 12 * S, IM_COL32(255, 255, 255, 160));
+        // largeur fixe (police mono) : le texte ne bouge plus quand les nombres gagnent un chiffre
+        int nd = (int)std::to_string(H).size();
+        std::string info = simF >= 1 ? T("Fini !", "Done!") : strf("%s %*d / %d  ·  %3d %%", T("Ligne", "Line"), nd, simRow, H, (int)(simF * 100));
+        dl->AddText(F_MONO, F_MONO->FontSize, p + ImVec2(16 * S, size.y - 32 * S), C_TEXT, info.c_str());
+    }
+    dl->PushClipRect(zoomed ? za : p, zoomed ? zb : p + size, true);   // zoome : les etincelles restent sur l'image
     particles_draw(dl);
     dl->PopClipRect();
     // repere du premier pixel : une fine ligne lumineuse, un viseur autour du pixel et une etiquette a gauche
-    if (A->res.firstY >= 0) {
+    // (zoome : seulement si le pixel est dans la partie visible)
+    ImVec2 fpc = a + ImVec2(A->res.firstX + 0.5f, A->res.firstY + 0.5f) * sc;
+    if (A->res.firstY >= 0 && (!zoomed || (fpc.x >= za.x && fpc.y >= za.y && fpc.x < zb.x && fpc.y < zb.y))) {
         float tt = now();
         float ka = clamp01(ease_out_back((tt - A->encDone - 0.25f) / 0.5f));  // il arrive apres l'image
         float kb2 = ease_out_back((tt - A->encDone - 0.25f) / 0.5f);
@@ -1654,13 +1718,15 @@ static void preview_area(ImVec2 size) {
     }
     // survol : colonne, ligne, caractere
     ImVec2 m = ImGui::GetIO().MousePos;
-    if (ImGui::IsItemHovered() && m.x >= a.x && m.y >= a.y && m.x < b.x && m.y < b.y) {
+    bool inZone = !zoomed || (m.x >= za.x && m.y >= za.y && m.x < zb.x && m.y < zb.y);   // zoome : seulement la partie visible
+    if (pvHov && inZone && m.x >= a.x && m.y >= a.y && m.x < b.x && m.y < b.y) {
         int x = (int)((m.x - a.x) / sc), y = (int)((m.y - a.y) / sc);
         x = ImClamp(x, 0, W - 1);
         y = ImClamp(y, 0, H - 1);
         ImVec2 c0 = a + ImVec2(x * sc, y * sc);
-        dl->AddLine(ImVec2(c0.x + sc / 2, a.y), ImVec2(c0.x + sc / 2, b.y), IM_COL32(255, 255, 255, 60));
-        dl->AddLine(ImVec2(a.x, c0.y + sc / 2), ImVec2(b.x, c0.y + sc / 2), IM_COL32(255, 255, 255, 60));
+        ImVec2 ha = zoomed ? ImMax(a, za) : a, hb = zoomed ? ImMin(b, zb) : b;   // la croix reste dans l'image visible
+        dl->AddLine(ImVec2(c0.x + sc / 2, ha.y), ImVec2(c0.x + sc / 2, hb.y), IM_COL32(255, 255, 255, 60));
+        dl->AddLine(ImVec2(ha.x, c0.y + sc / 2), ImVec2(hb.x, c0.y + sc / 2), IM_COL32(255, 255, 255, 60));
         dl->AddRect(c0 - ImVec2(1, 1), c0 + ImVec2(sc, sc) + ImVec2(1, 1), IM_COL32(255, 255, 255, 255), 0, 0, 1.5f * S);
         int v;   // numero du marker (0 vide, -1 illisible)
         if (prv) { int c = A->prCell[(size_t)y * W + x]; v = c >= 0 ? c + 1 : (c == -1 ? 0 : -1); }
@@ -1672,6 +1738,16 @@ static void preview_area(ImVec2 size) {
                                 T("caractère", "char"), code.c_str(), "marker", v);
         dl->AddText(F_MONO, F_MONO->FontSize, p + ImVec2(16 * S, 12 * S), C_TEXT, info.c_str());
     }
+    // en haut a droite : le niveau de zoom, ou (au survol) comment zoomer
+    if (zoomed || pvHov) {
+        std::string zn = strf("%.1f", A->zoom);
+        if (!g_lang) std::replace(zn.begin(), zn.end(), '.', ',');
+        std::string zl = zoomed ? strf("Zoom ×%s  ·  %s", zn.c_str(), T("double-clic : image entière", "double-click: whole image"))
+                                : std::string(T("Molette : zoom", "Wheel: zoom"));
+        ImVec2 zs = F_SMALL->CalcTextSizeA(F_SMALL->FontSize, FLT_MAX, 0, zl.c_str());
+        dl->AddText(F_SMALL, F_SMALL->FontSize, p + ImVec2(size.x - 16 * S - zs.x, 14 * S), zoomed ? C_TEXT : C_MUTED, zl.c_str());
+    }
+    if (zoomed) dl->PopClipRect();
 }
 
 static void page_encoder() {
@@ -2393,6 +2469,9 @@ static void page_help() {
         {"Le premier pixel", "The first pixel",
          "La case « Premier pixel » dit à quelle ligne (et colonne) le marker dessine pour la première fois.\nLes lignes du dessus sont vides (que des 0). Sur l'aperçu, cette ligne est marquée.",
          "The « First pixel » card tells on which line (and column) the marker draws for the first time.\nThe lines above are empty (only 0). On the preview, that line is marked."},
+        {"Le zoom", "Zoom",
+         "Molette sur l'aperçu = zoom, là où est la souris. Clic gauche glissé = te déplacer. Double-clic = l'image entière.\nDe près, une grille montre chaque case. Survole une case pour voir sa colonne, sa ligne et son marker.",
+         "Wheel on the preview = zoom, where the mouse is. Left-click drag = move around. Double-click = the whole image.\nUp close, a grid shows every cell. Hover a cell to see its column, line and marker."},
         {"Les couleurs", "Colors",
          "Quand tu encodes une image, ses couleurs vont toutes seules dans l'import.\nDans l'import, note une fois les clics pour régler UNE couleur : le programme les refait pour chaque marker.",
          "When you encode an image, its colors go to the import by themselves.\nIn the import, record once the clicks to set ONE color: the program repeats them for each marker."},
@@ -2763,6 +2842,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         ImGui_ImplDX11_NewFrame();
         ImGui_ImplWin32_NewFrame();
         if (selftest[0] && fakeMx >= 0) ImGui::GetIO().AddMousePosEvent(fakeMx * S, fakeMy * S);
+        // test : CV2_WHEEL=n tourne la molette de n crans d'un coup a la frame 45 (avec CV2_MOUSE = ou est la souris)
+        static int fakeWheel = [] { wchar_t b[16] = L""; return GetEnvironmentVariableW(L"CV2_WHEEL", b, 16) ? _wtoi(b) : 0; }();
+        if (selftest[0] && frames == 45 && fakeWheel) ImGui::GetIO().AddMouseWheelEvent(0, (float)fakeWheel);
         ImGui::NewFrame();
         pump_events();
         frame();
@@ -2834,6 +2916,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     ImGui::DestroyContext();
     safe_release(A->preview);
     safe_release(A->prTex);
+    safe_release(g_sharpSamp);
     safe_release(g_backdrop);
     safe_release(g_glow);
     cleanup_rtv();
