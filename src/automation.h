@@ -1,4 +1,4 @@
-// Cv2 Printer (C++) - import automatique des couleurs : clics, touches, texte, raccourcis F6-F9.
+// Luna Encoder (C++) - import automatique des couleurs : clics, touches, texte, raccourcis F6-F9.
 #pragma once
 #include "common.h"
 #include "encoder.h"

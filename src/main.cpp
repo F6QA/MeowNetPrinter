@@ -1,4 +1,4 @@
-// Cv2 Printer (C++) - l'appli tout-en-un : encodeur d'image, import des couleurs, aide.
+// Luna Encoder (C++) - l'appli tout-en-un : encodeur d'image, import des couleurs, aide.
 // Interface noir et blanc facon "verre" (Dear ImGui + DirectX 11), avec animations.
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "automation.h"
@@ -1344,7 +1344,7 @@ static void nav_panel(ImVec2 p, ImVec2 sz) {
         ImVec2 ts = f->CalcTextSizeA(f->FontSize, FLT_MAX, 0, s);
         dl->AddText(f, f->FontSize, ImVec2(p.x + (sz.x - ts.x) / 2, y), col, s);
     };
-    centered(F_SMALL, C_TEXT, "C V 2    P R I N T E R", p.y + 186 * S);
+    centered(F_SMALL, C_TEXT, "L U N A    E N C O D E R", p.y + 186 * S);
     centered(F_BODY, C_MUTED, IS_TEST ? T("version test · compression", "test version · compression") : T("encodeur + couleurs", "encoder + colors"), p.y + 208 * S);
     dl->AddText(F_SMALL, F_SMALL->FontSize, p + ImVec2(26 * S, 258 * S), C_MUTED, T("MENU PRINCIPAL", "MAIN MENU"));
 
@@ -2541,7 +2541,7 @@ static void draw_intro(ImVec2 ds) {
     }
     draw_logo(dl, c, sz, g_introT0 - 0.2f, al);
     // le nom apparait lettre par lettre
-    const char* name = "C V 2    P R I N T E R";
+    const char* name = "L U N A    E N C O D E R";
     int n = (int)strlen(name);
     float fs = F_SMALL->FontSize * 1.5f;
     ImVec2 ts = F_SMALL->CalcTextSizeA(fs, FLT_MAX, 0, name);
@@ -2607,7 +2607,7 @@ static void frame() {
     std::string bar = run ? A->status : (A->capture >= 0 ? T("Capture : survole l'endroit dans le jeu et appuie sur F8", "Capture: hover the spot in the game and press F8")
                                                           : T("Prêt", "Ready"));
     dl->AddText(F_BODY, F_BODY->FontSize, bp + ImVec2(34 * S, (barH - F_BODY->FontSize) / 2), run ? C_TEXT : C_MUTED, bar.c_str());
-    const char* brand = IS_TEST ? "CV2 PRINTER · TEST" : "CV2 PRINTER · C++";
+    const char* brand = IS_TEST ? "LUNA ENCODER · TEST" : "LUNA ENCODER · C++";
     ImVec2 bt = F_SMALL->CalcTextSizeA(F_SMALL->FontSize, FLT_MAX, 0, brand);
     ImVec2 bpos = bp + ImVec2(bs.x - bt.x - 18 * S, (barH - bt.y) / 2);
     dl->AddText(F_SMALL, F_SMALL->FontSize, bpos, C_MUTED, brand);
@@ -2772,11 +2772,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     ww = ImMin(ww, (int)(wa.right - wa.left));
     wh = ImMin(wh, (int)(wa.bottom - wa.top));
-    g_hwnd = CreateWindowExW(WS_EX_ACCEPTFILES, wc.lpszClassName, IS_TEST ? L"Cv2 Printer (test)" : L"Cv2 Printer", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - ww) / 2,
+    g_hwnd = CreateWindowExW(WS_EX_ACCEPTFILES, wc.lpszClassName, IS_TEST ? L"Luna Encoder (test)" : L"Luna Encoder", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - ww) / 2,
                              wa.top + (wa.bottom - wa.top - wh) / 2, ww, wh, nullptr, nullptr, inst, nullptr);
     BOOL dark = TRUE;
     DwmSetWindowAttribute(g_hwnd, 20 /* barre de titre sombre */, &dark, sizeof(dark));
-    if (!create_device(g_hwnd)) { MessageBoxW(nullptr, L"DirectX 11 indisponible.", L"Cv2 Printer", MB_ICONERROR); return 1; }
+    if (!create_device(g_hwnd)) { MessageBoxW(nullptr, L"DirectX 11 indisponible.", L"Luna Encoder", MB_ICONERROR); return 1; }
     ShowWindow(g_hwnd, SW_SHOWDEFAULT);
     UpdateWindow(g_hwnd);
     DragAcceptFiles(g_hwnd, TRUE);

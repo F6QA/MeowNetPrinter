@@ -1,4 +1,4 @@
-// Cv2 Printer (C++) - images (ouvrir / enregistrer / coller) avec WIC, la partie image de Windows.
+// Luna Encoder (C++) - images (ouvrir / enregistrer / coller) avec WIC, la partie image de Windows.
 #pragma once
 #include "common.h"
 #include "encoder.h"

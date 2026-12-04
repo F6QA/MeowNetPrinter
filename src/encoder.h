@@ -1,4 +1,4 @@
-// Cv2 Printer (C++) - l'encodeur : image -> lignes de caracteres (1 caractere = 1 pixel).
+// Luna Encoder (C++) - l'encodeur : image -> lignes de caracteres (1 caractere = 1 pixel).
 // '0' = vide, puis 1-9, A-Z, a-z, puis 10 a 68 = la couleur (120 markers max).
 // "./stop" a la fin.
 #pragma once

@@ -1,4 +1,4 @@
-// Cv2 Printer (C++) - un petit lecteur / ecrivain JSON pour les reglages.
+// Luna Encoder (C++) - un petit lecteur / ecrivain JSON pour les reglages.
 #pragma once
 #include <cstdio>
 #include <cstdlib>

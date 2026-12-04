@@ -1,4 +1,4 @@
-// Cv2 Printer (C++) - petites aides communes : langue, texte UTF-8, presse-papiers.
+// Luna Encoder (C++) - petites aides communes : langue, texte UTF-8, presse-papiers.
 #pragma once
 #ifndef NOMINMAX
 #define NOMINMAX

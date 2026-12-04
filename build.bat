@@ -1,19 +1,19 @@
 @echo off
-rem Builds CV2Printer.exe from the C++ sources (into the folder above this one).
-rem Fabrique CV2Printer.exe a partir des fichiers C++ (dans le dossier au-dessus).
-rem   build.bat         -> CV2Printer.exe       (official version / version officielle)
-rem   build.bat test    -> CV2Printer-Test.exe  (test version, own settings / version test, reglages a part)
+rem Builds LunaEncoder.exe from the C++ sources (into the folder above this one).
+rem Fabrique LunaEncoder.exe a partir des fichiers C++ (dans le dossier au-dessus).
+rem   build.bat         -> LunaEncoder.exe      (official version / version officielle)
+rem   build.bat test    -> LunaEncoder-Test.exe (test version, own settings / version test, reglages a part)
 rem   add "nopause" to not wait at the end / ajoute "nopause" pour ne pas attendre a la fin.
 rem Needs Visual Studio (C++ tools) and the Windows SDK / Il faut Visual Studio (outils C++) et le Windows SDK.
 chcp 65001 >nul
 cd /d "%~dp0"
-set "OUT=CV2Printer.exe"
+set "OUT=LunaEncoder.exe"
 set "DEFS="
 set "OBJ=build"
 set "NOPAUSE="
 for %%a in (%*) do (
     if /i "%%a"=="test" (
-        set "OUT=CV2Printer-Test.exe"
+        set "OUT=LunaEncoder-Test.exe"
         set "DEFS=/DCV2_TEST"
         set "OBJ=build\test"
     )
