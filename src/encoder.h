@@ -766,6 +766,26 @@ inline std::string join_rows(const std::vector<std::string>& rows) {
     return out;
 }
 
+// Le texte qu'on copie doit etre exactement celui que le printer lit : ASCII seulement, pas de '\r',
+// une ligne = une ligne du dessin (au plus maxChars caracteres), et ./stop a la toute fin.
+// Renvoie "" si tout est bon, sinon la raison (affichee a l'ecran).
+inline std::string print_text_problem(const std::string& text, int maxChars) {
+    for (unsigned char c : text) if (c >= 0x80 || (c < 0x20 && c != '\n')) return "caractere interdit";
+    const std::string tail = std::string(ENC_STOP) + "\n";
+    if (text.size() < tail.size() || text.compare(text.size() - tail.size(), tail.size(), tail) != 0) return "./stop manquant a la fin";
+    size_t pos = 0;
+    int line = 0;
+    while (pos < text.size()) {
+        size_t e = text.find('\n', pos);
+        std::string ln = text.substr(pos, e - pos);
+        pos = e + 1;
+        line++;
+        if (ln == ENC_STOP) return pos == text.size() ? std::string() : "./stop au milieu du texte";
+        if (maxChars > 0 && (int)ln.size() > maxChars) return "ligne " + std::to_string(line) + " trop longue (" + std::to_string(ln.size()) + " car.)";
+    }
+    return "./stop manquant a la fin";
+}
+
 inline std::string hex_of(const RGB& c) {
     char b[8];
     snprintf(b, sizeof(b), "#%02X%02X%02X", c[0], c[1], c[2]);

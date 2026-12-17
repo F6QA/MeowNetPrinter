@@ -983,12 +983,9 @@ static void run_encode() {
         A->previewK = ImMax(1, 1024 / ImMax(A->res.W, A->res.H));
         Img pv = result_image(A->res, A->previewK, true);
         A->preview = make_texture(pv.px.data(), pv.w, pv.h);
+        // l'apercu montre EXACTEMENT le texte que copie « Copier le texte » (tout, jusqu'a ./stop)
+        A->textPreview = out_text();
         const auto& rows = out_rows();
-        std::string t;
-        int n = ImMin((int)rows.size(), 300);
-        for (int i = 0; i < n; i++) { t += rows[i]; t += '\n'; }
-        t += (int)rows.size() > 300 ? "…" : ENC_STOP;
-        A->textPreview = t;
         {   // le calcul de chaque ligne : tous les {Nombre} additionnes, pour pouvoir le refaire a la main
             std::string c = strf(T("Chaque ligne doit faire %d cases, et au plus %d caractères (le printer en lit environ 300).\n\n",
                                    "Each line must be %d cells, and at most %d characters (the printer reads about 300).\n\n"), print_width(), LINE_MAX_CHARS);

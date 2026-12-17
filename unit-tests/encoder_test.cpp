@@ -486,5 +486,28 @@ int main() {
         PrinterRead odd = printer_read(":A.3:%.2:B.x:C.2:\nA0B\n./stop\n", 300);
         printf("morceaux faux : illisibles=%d (attendu 2), largeur=%d (attendu 5), case 1,1 = %d (attendu -1)\n", odd.badPieces, odd.W, odd.cell[(size_t)odd.W + 1]);
     }
+    {   // le texte copie (comme le bouton « Copier le texte ») : ce que le printer lit doit etre le dessin, sans erreur
+        int fails = 0;
+        for (int K : {16, 61, 120}) for (int compressed : {0, 1}) {
+            if (!compressed && K > 61) continue;   // markers a 2 chiffres : toujours compresse
+            EncodeResult r = encode_image(g, 256, 0, K, false, false, false);
+            pad_to_canvas(r, 256, 256);
+            fit_rows_to_limit(r, 280, 20);
+            std::vector<std::string> lines = compressed ? rle_lines(r.rows, false, 20) : r.rows;
+            std::string text = join_rows(lines);
+            std::string prob = print_text_problem(text, 280);
+            PrinterRead pr = printer_read(text, 300);
+            int diff = 0;
+            for (int y = 0; y < r.H; y++)
+                for (int x = 0; x < r.W; x++) diff += pr.cell[(size_t)y * pr.W + x] != (r.grid[(size_t)y * r.W + x] ? r.grid[(size_t)y * r.W + x] - 1 : -1);
+            bool ok = prob.empty() && pr.W == r.W && pr.H == r.H && diff == 0 && pr.badPieces == 0 && pr.cutLines == 0 && pr.stop;
+            fails += !ok;
+            printf("texte copie K=%3d %s : %dx%d, texte %zu car., %s, cases differentes %d\n", K, compressed ? "compresse" : "normal  ", pr.W, pr.H, text.size(), ok ? "ok" : prob.c_str(), diff);
+        }
+        // le controle refuse ce qui casserait la copie
+        bool refuses = !print_text_problem("0A\n./stop", 280).empty() && !print_text_problem("0\xC3\xA9\n./stop\n", 280).empty() && !print_text_problem("0\r\n./stop\n", 280).empty() && !print_text_problem(std::string(300, 'A') + "\n./stop\n", 280).empty();
+        printf("controle du texte refuse les fautes : %s ; cas normal : %s\n", refuses ? "oui" : "NON", fails ? "ECHEC" : "ok");
+        if (!refuses || fails) return 1;
+    }
     return 0;
 }
