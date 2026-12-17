@@ -22,6 +22,9 @@ static const bool IS_TEST = true;
 #else
 static const bool IS_TEST = false;
 #endif
+// le nom du build (a changer a chaque correction) + la date et l'heure de compilation (automatique) : on voit tout de suite si on a la bonne version
+static const char* BUILD_NAME = "copy-safe-1";
+static const char* BUILD_STAMP = __DATE__ " " __TIME__;
 #include <cmath>
 #include <deque>
 #include <unordered_map>
@@ -2604,7 +2607,8 @@ static void frame() {
     std::string bar = run ? A->status : (A->capture >= 0 ? T("Capture : survole l'endroit dans le jeu et appuie sur F8", "Capture: hover the spot in the game and press F8")
                                                           : T("Prêt", "Ready"));
     dl->AddText(F_BODY, F_BODY->FontSize, bp + ImVec2(34 * S, (barH - F_BODY->FontSize) / 2), run ? C_TEXT : C_MUTED, bar.c_str());
-    const char* brand = IS_TEST ? "LUNA ENCODER · TEST" : "LUNA ENCODER · C++";
+    std::string brandS = strf("%s · build %s · %s", IS_TEST ? "LUNA ENCODER · TEST" : "LUNA ENCODER · C++", BUILD_NAME, BUILD_STAMP);
+    const char* brand = brandS.c_str();
     ImVec2 bt = F_SMALL->CalcTextSizeA(F_SMALL->FontSize, FLT_MAX, 0, brand);
     ImVec2 bpos = bp + ImVec2(bs.x - bt.x - 18 * S, (barH - bt.y) / 2);
     dl->AddText(F_SMALL, F_SMALL->FontSize, bpos, C_MUTED, brand);
@@ -2769,7 +2773,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     ww = ImMin(ww, (int)(wa.right - wa.left));
     wh = ImMin(wh, (int)(wa.bottom - wa.top));
-    g_hwnd = CreateWindowExW(WS_EX_ACCEPTFILES, wc.lpszClassName, IS_TEST ? L"Luna Encoder (test)" : L"Luna Encoder", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - ww) / 2,
+    g_hwnd = CreateWindowExW(WS_EX_ACCEPTFILES, wc.lpszClassName, widen(strf("%s - build %s", IS_TEST ? "Luna Encoder (test)" : "Luna Encoder", BUILD_NAME)).c_str(), WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - ww) / 2,
                              wa.top + (wa.bottom - wa.top - wh) / 2, ww, wh, nullptr, nullptr, inst, nullptr);
     BOOL dark = TRUE;
     DwmSetWindowAttribute(g_hwnd, 20 /* barre de titre sombre */, &dark, sizeof(dark));
