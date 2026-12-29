@@ -251,6 +251,75 @@ inline std::vector<Step> default_steps() {
     return v;
 }
 
+// ---------------------------------------------------------------- presets 1920x1080 et 2560x1440
+// Deux series de clics releves dans le jeu en plein ecran, mises a la taille de la zone du jeu. A partir de 1440 de haut : la 2e.
+inline bool preset_1440(RECT game) { return game.bottom - game.top >= 1440; }
+inline std::vector<Step> preset_steps(RECT game = {0, 0, 1920, 1080}) {
+    const bool big = preset_1440(game);
+    std::vector<Step> v;
+    auto click = [&](const char* name, int x, int y, bool right = false, bool dbl = false) {
+        Step s; s.name = name; s.hasPos = true; s.right = right; s.dbl = dbl;
+        s.x = game.left + MulDiv(x, game.right - game.left, big ? 2560 : 1920);
+        s.y = game.top + MulDiv(y, game.bottom - game.top, big ? 1440 : 1080);
+        v.push_back(s);
+    };
+    auto key = [&](const char* k) { Step s; s.type = ST_KEY; s.key = k; v.push_back(s); };
+    auto wait = [&](float t) { Step s; s.type = ST_WAIT; s.wait = t; v.push_back(s); };
+    auto color = [&] { Step s; s.type = ST_TYPE; v.push_back(s); };
+    if (big) {
+        click(T("le marker (ouvrir son menu)", "the marker (open its menu)"), 1280, 720);
+        wait(0.5f);
+        click(T("la case de la couleur", "the color box"), 335, 469);
+        wait(0.4f);
+        click("custom", 1874, 1191);
+        wait(0.3f);
+        click("color entry", 1800, 904);
+        wait(0.2f);
+        click("color highlight", 1788, 908, false, true);
+        wait(0.3f);
+        color();
+        wait(0.2f);
+        click("done", 1848, 1056);
+        wait(0.3f);
+        key("F");
+        wait(0.4f);
+        click("next", 1279, 721, true);
+        wait(0.2f);
+        return v;
+    }
+    click("1", 960, 534);
+    click("1", 286, 362);
+    click("1", 1368, 858);
+    click("1", 1352, 670);
+    key("Ctrl+A");
+    color();
+    click("1", 1366, 768);
+    key("Échap");
+    click("1", 887, 531, true);
+    return v;
+}
+// shortcut: ecrans 16:9 seulement (1 % pres, pour 1366x768), mesurer d'autres clics pour l'ultra-large ou le 16:10
+inline bool preset_fits(RECT game) {
+    int w = game.right - game.left, h = game.bottom - game.top;
+    return h > 0 && abs(w * 9 - h * 16) * 100 <= h * 16;
+}
+// la zone de l'ecran ou le jeu s'affiche (tout son ecran s'il est reduit) ; faux s'il n'est pas ouvert
+inline bool game_rect(RECT& r) {
+    HWND h = FindWindowW(L"UnityWndClass", L"Rec Room");
+    if (!h) return false;
+    if (IsIconic(h)) {
+        if ((GetWindowLongW(h, GWL_STYLE) & WS_CAPTION) == WS_CAPTION) return false;   // jeu en fenetre et reduit : sa place est inconnue
+        MONITORINFO mi{sizeof(mi)};
+        if (!GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi)) return false;
+        r = mi.rcMonitor;
+        return true;
+    }
+    POINT o{0, 0};
+    if (!GetClientRect(h, &r) || !ClientToScreen(h, &o)) return false;
+    OffsetRect(&r, o.x, o.y);
+    return true;
+}
+
 // lecture / ecriture au meme format que la version Python (import_couleurs.json)
 inline JVal step_to_json(const Step& s) {
     JVal o = JVal::O();
@@ -361,6 +430,7 @@ private:
     void finish(const std::string& t) { post(2, t); running = false; }
 
     void job(std::vector<Step> steps, std::vector<RGB> colors, int n, float pause, int countdown, float delay, bool paste, bool dry) {
+        SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);   // sinon les clics tombent a cote quand Windows agrandit l'affichage (125 %...)
         for (int t = countdown; t > 0; t--) {
             post(0, strf(T("Départ dans %d… Clique dans le jeu. (F9 = arrêt)", "Starting in %d… Click in the game. (F9 = stop)"), t));
             if (wait_s(1)) return finish(T("Arrêté avant le départ.", "Stopped before starting."));

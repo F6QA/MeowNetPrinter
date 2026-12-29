@@ -1,42 +1,56 @@
-# Luna Encoder
+# Universal Encoder
 
 **English** · [Français](#français)
 
 > **⚠️ Beta**
 > Everything is still in beta: it may not all work on the first try. A print can stop early, leave strokes or gaps. Settings and the text format can still change.
 
-A Windows app for Luna, the CV2 printer in MeowNet. It turns an image into text you paste in Luna's red data table, then sets the marker colors for you. The app itself is in English and French (FR / EN button).
+A Windows app for the CV2 printers in MeowNet. It turns an image into text you paste in the printer's red data table, then sets the marker colors for you. The app is in English and French (FR / EN button).
+
+It works with two printers. Pick yours with the switch at the top:
+
+| Printer | How the text is read |
+| --- | --- |
+| **Luna Printer** | horizontally, line by line |
+| **Qol Printer** | vertically, column by column |
 
 ## Download
 
-Get `LunaEncoder.exe` from the [Releases](../../releases) page and run it. Nothing to install.
+Get `UniversalEncoder.exe` from the [Releases](../../releases) page and run it. Nothing to install.
 
-**In MeowNet:** don't forget to get all the Luna Printer inventions.
+**In MeowNet:** for Luna Printer, don't forget to get all the Luna Printer inventions.
 
-**Screen in 1920x1080?** The [clicks-1920x1080](clicks-1920x1080) folder has ready-made color import clicks. Put its `cv2printer.json` next to `LunaEncoder.exe` before the first launch, with MeowNet fullscreen.
+## How to use it
+
+1. Open, paste (Ctrl+V) or drop an image, then choose the size of the drawing.
+2. In **Color Import**, choose the clicks for your screen, then press F7 in the game to set all the marker colors.
+3. Back in **Encoder**, click **Copy part 1** and paste it in the first data table. Do the same for each part: one part = one data table.
+4. Start the print.
 
 ## Features
 
-- **Encoder**: an image becomes text. One line of text = one line of the drawing, `0` = empty, and the last line is `./stop`.
-- **120 markers**: `1`-`9`, `A`-`Z`, `a`-`z`, then `10` to `68` after `z`.
-- **Compression**: each run is written `:{Marker}.{Number}:`. For example `0000AAAAcc` becomes `:0.4:A.4:c.2:`. Above 61 colors the text is always compressed, because `10` in plain text would read as `1` then `0`.
-- **280 characters max per line**: Luna only reads about 300 characters per line. A line that is too long is shortened automatically: its smallest details take the nearest neighbour color, and the line always keeps the print width.
-- **Full canvas**: the image is centered in a square canvas (128, 256...) and the rest is filled with `0`.
-- **Line return**: avoids having the same marker at the end of a line and at the start of the next one, otherwise the marker leaves a stroke.
-- **Check and sums**: every line is checked (width and character count). "Show the sums" adds up the `{Number}`s of each line.
-- **Like the printer**: redraws the copied text the way Luna reads it (at most 300 characters per line), with the Import colors. A mistake in the text or in the color list shows up (cells in magenta = no color).
-- **Zoom**: the mouse wheel zooms the preview where the mouse is, a left-click drag moves around and a double-click shows the whole image again. Up close, a grid shows every cell.
-- **Color import**: the image colors go to the Import tab. The app repeats your recorded clicks for each marker (F6 test, F7 run, F8 capture, F9 stop).
+- **Up to 100 colors**, one symbol per marker: `①` to `⑳`, `⑴` to `⒇`, `⒈` to `⒛`, `⒜` to `⒵`, then `Ⓐ` to `Ⓝ`. The palette can keep the exact colors of the image, or use only as many as it needs.
+- **Several data tables** — **Lines per part** sets how many lines go in each data table. Every part ends with an empty line, so the printer knows it must go to the next one.
+- **Lines of 512 characters at most**, because a data table cell keeps no more than that. A piece is never cut in two.
+- **Checked text** — The app reads its own text back before you can copy it. **Check paste** compares what is in the game with what you copied.
+- **Color import** — The app repeats the clicks for each marker. Ready-made clicks for 1920 × 1080 and 2560 × 1440, **Auto** for the size of the game window (16:9 screens), or your own clicks. F6 tests one color, F7 runs them all, F8 captures a position, F9 stops.
+- **Preview** — Mouse wheel to zoom, left-click drag to move, double-click to see the whole image. **Printer view** shows the text as the printer will read it, **Simulate** plays the print, and **Expand** shows the numbered lines of each data table.
+
+## Text format
+
+A piece is `{Symbol}{Number}:`, where the number counts the cells **after** the first one: `①0:` is 1 cell of color 1, `①4:` is 5 cells. A run can continue on the next line (Luna Printer) or column (Qol Printer), so the printer has to count the cells to know when to turn. There is no empty cell: transparency becomes white.
 
 ## Build
 
 You need Visual Studio with the C++ tools (MSVC) and the Windows SDK.
 
 ```
-build.bat           → LunaEncoder.exe
+build.bat horizontal     → UniversalEncoder.exe
 ```
 
 Add `nopause` to skip the pause at the end. The `.exe` is created in the folder above the repository.
+
+`build.bat` alone still builds the older `LunaEncoder.exe`: 120 markers, one line of text per line of the drawing, pieces written `:{Marker}.{Number}:` and `./stop` on the last line. The [clicks-1920x1080](clicks-1920x1080) folder is for that version. Universal Encoder already has these clicks.
 
 ## Encoder tests
 
@@ -52,56 +66,71 @@ encoder_test.exe
 
 | File | Role |
 | --- | --- |
-| `src/main.cpp` | the window and the pages (Encoder, Color import, Help) |
-| `src/encoder.h` | the encoder: image → lines of text, compression, checks |
+| `src/main.cpp` | the window and the pages (Encoder, Color Import, Help) |
+| `src/encoder.h` | the encoder: image → lines of text, checks |
+| `src/fidelity.h` | fitting of long compressed lines (LunaEncoder.exe) |
 | `src/automation.h` | clicks and keys for the color import |
 | `src/platform.h`, `src/common.h`, `src/json.h` | Windows, shared tools, JSON settings |
 | `unit-tests/encoder_test.cpp` | encoder tests |
 | `third_party/imgui` | [Dear ImGui](https://github.com/ocornut/imgui) (MIT license) |
 
-Settings (`cv2printer.json`) and the last image (`last_image.png`) are saved next to the `.exe`.
+Settings (`cv2printer_horizontal.json`) and the last image (`last_image_horizontal.png`) are saved next to the `.exe`.
 
 ---
 
 ## Français
 
-**[English](#luna-encoder)** · Français
+**[English](#universal-encoder)** · Français
 
 > **⚠️ Version bêta**
 > Tout est encore en bêta : tout ne marchera pas forcément du premier coup. Un print peut s'arrêter, laisser des traits ou des trous. Les réglages et le format du texte peuvent encore changer.
 
-Appli Windows pour Luna, le printer CV2 de MeowNet. Elle transforme une image en texte à coller dans la data table rouge de Luna, puis règle les couleurs des markers toute seule. L'appli est en français et en anglais (bouton FR / EN).
+Appli Windows pour les printers CV2 de MeowNet. Elle transforme une image en texte à coller dans la data table rouge du printer, puis règle les couleurs des markers toute seule. L'appli est en français et en anglais (bouton FR / EN).
+
+Elle marche avec deux printers. Choisis le tien avec le bouton tout en haut :
+
+| Printer | Comment le texte est lu |
+| --- | --- |
+| **Luna Printer** | à l'horizontale, ligne par ligne |
+| **Qol Printer** | à la verticale, colonne par colonne |
 
 ### Télécharger
 
-Prends `LunaEncoder.exe` sur la page [Releases](../../releases) et lance-le. Rien à installer.
+Prends `UniversalEncoder.exe` sur la page [Releases](../../releases) et lance-le. Rien à installer.
 
-**Dans MeowNet :** n'oublie pas de prendre toutes les inventions de Luna Printer.
+**Dans MeowNet :** pour Luna Printer, n'oublie pas de prendre toutes les inventions de Luna Printer.
 
-**Écran en 1920x1080 ?** Le dossier [clicks-1920x1080](clicks-1920x1080) contient les clics de l'import des couleurs tout prêts. Mets son `cv2printer.json` à côté de `LunaEncoder.exe` avant le premier lancement, avec MeowNet en plein écran.
+### Comment s'en servir
+
+1. Ouvre, colle (Ctrl+V) ou glisse une image, puis choisis la taille du dessin.
+2. Dans **Import des couleurs**, choisis les clics de ton écran, puis appuie sur F7 dans le jeu pour régler toutes les couleurs des markers.
+3. Reviens dans **Encodeur**, clique sur **Copier partie 1** et colle-la dans la première data table. Fais pareil pour chaque partie : une partie = une data table.
+4. Lance le print.
 
 ### Ce qu'elle fait
 
-- **Encodeur** : une image devient du texte. Une ligne du texte = une ligne du dessin, `0` = vide, et la dernière ligne est `./stop`.
-- **120 markers** : `1`-`9`, `A`-`Z`, `a`-`z`, puis `10` à `68` après le `z`.
-- **Compression** : chaque suite s'écrit `:{Marker}.{Nombre}:`. Par exemple `0000AAAAcc` devient `:0.4:A.4:c.2:`. Avec plus de 61 couleurs, le texte est toujours compressé, car `10` en texte normal se lirait `1` puis `0`.
-- **280 caractères max par ligne** : Luna ne lit qu'environ 300 caractères par ligne. Une ligne trop longue est raccourcie toute seule : ses plus petits détails prennent la couleur voisine la plus proche, et la ligne garde toujours la largeur du print.
-- **Canvas complet** : l'image est mise au centre d'un canvas carré (128, 256...) et le reste est rempli de `0`.
-- **Retour à la ligne** : évite d'avoir le même marker à la fin d'une ligne et au début de la suivante, sinon le marker laisse un trait.
-- **Vérif et calcul** : chaque ligne est vérifiée (largeur et nombre de caractères). « Voir le calcul » montre l'addition des `{Nombre}` de chaque ligne.
-- **Comme le printer** : redessine le texte copié comme Luna le lit (300 caractères max par ligne), avec les couleurs de l'Import. Une erreur dans le texte ou dans la liste de couleurs se voit (cases en magenta = sans couleur).
-- **Zoom** : la molette zoome l'aperçu là où est la souris, un clic gauche glissé déplace l'image et un double-clic remet l'image entière. De près, une grille montre chaque case.
-- **Import des couleurs** : les couleurs de l'image vont dans l'onglet Import. Le programme refait les clics enregistrés pour chaque marker (F6 tester, F7 lancer, F8 capturer, F9 arrêter).
+- **Jusqu'à 100 couleurs**, un symbole par marker : `①` à `⑳`, `⑴` à `⒇`, `⒈` à `⒛`, `⒜` à `⒵`, puis `Ⓐ` à `Ⓝ`. La palette peut garder les couleurs exactes de l'image, ou n'en prendre que le nombre nécessaire.
+- **Plusieurs data tables** — **Lignes par partie** règle combien de lignes vont dans chaque data table. Chaque partie finit par une ligne vide : le printer sait qu'il doit passer à la suivante.
+- **Lignes de 512 caractères maximum**, car une case de la data table n'en garde pas plus. Un morceau n'est jamais coupé en deux.
+- **Texte vérifié** — L'appli relit son propre texte avant de te laisser le copier. **Vérifier le collage** compare ce qu'il y a dans le jeu avec ce que tu as copié.
+- **Import des couleurs** — L'appli refait les clics pour chaque marker. Clics tout prêts pour 1920 × 1080 et 2560 × 1440, **Auto** pour la taille de la fenêtre du jeu (écrans 16:9), ou tes propres clics. F6 teste une couleur, F7 les lance toutes, F8 capture une position, F9 arrête.
+- **Aperçu** — Molette pour zoomer, clic gauche glissé pour déplacer, double-clic pour revoir l'image entière. **Vue printer** montre le texte comme le printer le lira, **Simuler** joue le print, et **Agrandir** affiche les lignes numérotées de chaque data table.
+
+### Format du texte
+
+Un morceau s'écrit `{Symbole}{Nombre}:`, où le nombre compte les cases **en plus** de la première : `①0:` = 1 case de la couleur 1, `①4:` = 5 cases. Une suite peut continuer sur la ligne (Luna Printer) ou la colonne (Qol Printer) suivante : le printer doit donc compter les cases pour savoir quand tourner. Il n'y a pas de case vide : la transparence devient blanche.
 
 ### Fabriquer le .exe
 
 Il faut Visual Studio avec les outils C++ (MSVC) et le Windows SDK.
 
 ```
-build.bat           → LunaEncoder.exe
+build.bat horizontal     → UniversalEncoder.exe
 ```
 
 Ajoute `nopause` pour ne pas attendre à la fin. Le `.exe` est créé dans le dossier au-dessus du dépôt.
+
+`build.bat` tout seul fabrique toujours l'ancien `LunaEncoder.exe` : 120 markers, une ligne de texte par ligne du dessin, des morceaux écrits `:{Marker}.{Nombre}:` et `./stop` sur la dernière ligne. Le dossier [clicks-1920x1080](clicks-1920x1080) est pour cette version. Universal Encoder a déjà ces clics.
 
 ### Tests de l'encodeur
 
@@ -118,13 +147,14 @@ encoder_test.exe
 | Fichier | Rôle |
 | --- | --- |
 | `src/main.cpp` | la fenêtre et les pages (Encodeur, Import des couleurs, Aide) |
-| `src/encoder.h` | l'encodeur : image → lignes de texte, compression, vérif |
+| `src/encoder.h` | l'encodeur : image → lignes de texte, vérif |
+| `src/fidelity.h` | ajustement des longues lignes compressées (LunaEncoder.exe) |
 | `src/automation.h` | les clics et touches pour l'import des couleurs |
 | `src/platform.h`, `src/common.h`, `src/json.h` | Windows, outils communs, réglages JSON |
 | `unit-tests/encoder_test.cpp` | les tests de l'encodeur |
 | `third_party/imgui` | [Dear ImGui](https://github.com/ocornut/imgui) (licence MIT) |
 
-Les réglages (`cv2printer.json`) et la dernière image (`last_image.png`) sont enregistrés à côté du `.exe`.
+Les réglages (`cv2printer_horizontal.json`) et la dernière image (`last_image_horizontal.png`) sont enregistrés à côté du `.exe`.
 
 ---
 

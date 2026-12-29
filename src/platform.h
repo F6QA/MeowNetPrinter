@@ -105,12 +105,12 @@ inline bool clipboard_image(Img& out, std::wstring& fileOut) {
     return ok || !fileOut.empty();
 }
 
-inline std::wstring open_dialog(HWND owner) {
+inline std::wstring open_dialog(HWND owner, const wchar_t* filter = L"Images\0*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.tif;*.tiff\0Tous les fichiers\0*.*\0") {
     wchar_t file[MAX_PATH] = L"";
     OPENFILENAMEW of{};
     of.lStructSize = sizeof(of);
     of.hwndOwner = owner;
-    of.lpstrFilter = L"Images\0*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.tif;*.tiff\0Tous les fichiers\0*.*\0";
+    of.lpstrFilter = filter;
     of.lpstrFile = file;
     of.nMaxFile = MAX_PATH;
     of.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;

@@ -15,3 +15,9 @@ derniere_image*.png
 
 # ready-made color import clicks for 1920x1080 screens / clics tout prets pour les ecrans 1920x1080
 !clicks-1920x1080/cv2printer.json
+
+# Visual Studio folder / dossier de Visual Studio
+.vs/
+
+# local icons, not ours to publish / icones locales, pas a nous
+src/rr_icons.h
