@@ -4,6 +4,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <wincrypt.h>
 #include <cstdarg>
 #include <cstdio>
 #include <string>
@@ -36,6 +37,25 @@ inline std::string strf(const char* f, ...) {
     vsnprintf(buf, sizeof(buf), f, ap);
     va_end(ap);
     return buf;
+}
+
+// un secret dans le fichier config (en hexa) : illisible sur un autre PC ou un autre compte Windows, meme si on partage le fichier
+inline std::string secret_lock(const std::string& s) {
+    DATA_BLOB in{(DWORD)s.size(), (BYTE*)s.data()}, out{};
+    if (s.empty() || !CryptProtectData(&in, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) return "";
+    std::string hex;
+    for (DWORD i = 0; i < out.cbData; i++) hex += strf("%02x", out.pbData[i]);
+    LocalFree(out.pbData);
+    return hex;
+}
+inline std::string secret_open(const std::string& hex) {
+    std::string raw;
+    for (size_t i = 0; i + 1 < hex.size(); i += 2) raw += (char)strtoul(hex.substr(i, 2).c_str(), nullptr, 16);
+    DATA_BLOB in{(DWORD)raw.size(), (BYTE*)raw.data()}, out{};
+    if (raw.empty() || !CryptUnprotectData(&in, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) return "";
+    std::string s((char*)out.pbData, out.cbData);
+    LocalFree(out.pbData);
+    return s;
 }
 
 inline bool clipboard_set_text(const std::string& utf8) {

@@ -1,4 +1,4 @@
-// Luna Encoder (C++) - import automatique des couleurs : clics, touches, texte, raccourcis F6-F9.
+// Luna Encoder (C++) - import automatique des couleurs : clics, touches, texte, raccourcis F6-F8 et touche stop.
 #pragma once
 #include "common.h"
 #include "encoder.h"
@@ -71,7 +71,7 @@ static const NamedKey NAMED_KEYS[] = {
     {"bas", 0x28}, {"down", 0x28}, {"gauche", 0x25}, {"left", 0x25}, {"droite", 0x27}, {"right", 0x27},
     {"ctrl", 0x11}, {"control", 0x11}, {"shift", 0x10}, {"maj", 0x10}, {"alt", 0x12}, {"win", 0x5B},
 };
-static const WORD VK_RESERVED[] = {VK_F6, VK_F7, VK_F8, VK_F9};
+inline std::atomic<int> g_stopKey{VK_F9};   // la touche qui arrete l'import : l'utilisateur peut la changer
 static const char* KEY_SUGGESTIONS[] = {"Entrée", "Échap", "Tab", "Espace", "Retour arrière", "Suppr", "Ctrl+A", "Ctrl+V",
                                         "E", "F", "Q", "R", "Haut", "Bas", "Gauche", "Droite", "Shift+Tab"};
 
@@ -116,6 +116,7 @@ inline std::string vk_name(int vk, bool english) {
     if (vk >= 0x60 && vk <= 0x69) return std::string(english ? "Num " : "Pavé ") + std::to_string(vk - 0x60);
     return "";
 }
+inline std::string stop_name() { return vk_name(g_stopKey, g_lang == 1); }
 
 inline std::vector<std::string> split_plus(const std::string& s) {
     std::vector<std::string> out;
@@ -140,10 +141,21 @@ inline bool parse_combo(const std::string& text, std::vector<WORD>& vks, std::st
                          "unknown key: « %s » (examples: E, Ctrl+A, F2, Space, Up)"), p.c_str());
             return false;
         }
-        for (WORD r : VK_RESERVED)
-            if (vk == r) { err = T("F6, F7, F8 et F9 sont réservées (tester, lancer, capturer, arrêter)", "F6, F7, F8 and F9 are reserved (test, run, capture, stop)"); return false; }
+        for (int r : {VK_F6, VK_F7, VK_F8, g_stopKey.load()})
+            if (vk == r) {
+                err = strf(T("F6, F7, F8 et %s sont réservées (tester, lancer, capturer, arrêter)", "F6, F7, F8 and %s are reserved (test, run, capture, stop)"), stop_name().c_str());
+                return false;
+            }
         vks.push_back((WORD)vk);
     }
+    return true;
+}
+
+// Windows ne distingue pas les touches envoyees par l'appli (etapes, Ctrl+V) de celles du joueur : l'import s'arreterait tout seul
+inline bool stop_key_ok(int vk, const std::vector<Step>& steps) {
+    if (vk == 'V' || vk == VK_CONTROL || vk == VK_SHIFT || vk == VK_MENU || vk == VK_LWIN || (vk >= VK_F6 && vk <= VK_F8) || vk_name(vk, false).empty()) return false;
+    for (auto& s : steps)
+        if (s.type == ST_KEY) for (auto& p : split_plus(s.key)) if (vk_of(p) == vk) return false;
     return true;
 }
 
@@ -432,7 +444,7 @@ private:
     void job(std::vector<Step> steps, std::vector<RGB> colors, int n, float pause, int countdown, float delay, bool paste, bool dry) {
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);   // sinon les clics tombent a cote quand Windows agrandit l'affichage (125 %...)
         for (int t = countdown; t > 0; t--) {
-            post(0, strf(T("Départ dans %d… Clique dans le jeu. (F9 = arrêt)", "Starting in %d… Click in the game. (F9 = stop)"), t));
+            post(0, strf(T("Départ dans %d… Clique dans le jeu. (%s = arrêt)", "Starting in %d… Click in the game. (%s = stop)"), t, stop_name().c_str()));
             if (wait_s(1)) return finish(T("Arrêté avant le départ.", "Stopped before starting."));
         }
         if (delay > 0 && wait_s(delay)) return finish(T("Arrêté avant le départ.", "Stopped before starting."));
@@ -469,7 +481,7 @@ private:
     }
 };
 
-// ---------------------------------------------------------------- raccourcis F6-F9 (meme dans le jeu)
+// ---------------------------------------------------------------- raccourcis F6-F8 et touche stop (meme dans le jeu)
 class Hotkeys {
 public:
     std::atomic<bool> quit{false};
@@ -491,12 +503,12 @@ private:
     std::vector<int> ev;
     void loop() {
         bool prev[4] = {false, false, false, false};
-        const int keys[4] = {VK_F6, VK_F7, VK_F8, VK_F9};
         while (!quit) {
+            const int keys[4] = {VK_F6, VK_F7, VK_F8, g_stopKey};
             for (int i = 0; i < 4; i++) {
                 bool down = (GetAsyncKeyState(keys[i]) & 0x8000) != 0;
                 if (down && !prev[i]) {
-                    if (keys[i] == VK_F9 && runner) runner->request_stop();
+                    if (i == 3 && runner) runner->request_stop();
                     std::lock_guard<std::mutex> lk(m);
                     ev.push_back(keys[i]);
                 }

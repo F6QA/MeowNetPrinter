@@ -662,6 +662,9 @@ struct App {
     bool rleOk = false;
     // import
     char palette[65536] = "";
+    char licence[256] = "";    // la cle de licence de Luna Printer, pour ne pas la perdre
+    std::string licSaved;      // la meme, chiffree : c'est elle qui va dans le fichier config
+    bool licShow = false;
     std::vector<RGB> colors;
     std::vector<Step> steps;
     int sel = -1;
@@ -694,6 +697,7 @@ struct App {
     bool nameModalDouble = false, nameModalRight = false;
     char nameBuf[128] = "";
     char* keyTarget = nullptr;
+    bool pickStop = false;     // la fenetre "appuie sur une touche" choisit la touche stop
     Step editCopy;
     int editIdx = -1;
     char editName[128] = "", editKey[64] = "";
@@ -842,14 +846,20 @@ static void save_config() {
     imp.set("click_set", JVal::N(A->clickSet));
     imp.set("pause", JVal::N(A->clickSet ? A->myPause : A->pause));
     imp.set("countdown", JVal::N(A->countdown));
+    imp.set("stop_key", JVal::S(vk_name(g_stopKey, false)));
     imp.set("method", JVal::S((A->clickSet ? A->myMethod : A->method) ? "paste" : "type"));
     imp.set("imported", JVal::S(A->importedHash[0]));
     imp.set("imported_ooflord", JVal::S(A->importedHash[1]));
     root.set("import", imp);
+    root.set("licence", JVal::S(A->licSaved));
     write_file(cfg_path(), json_write(root));
     A->dirtyCfg = false;
 }
 
+static void load_stop_key(const JVal& o) {
+    int vk = vk_of(o.str("stop_key"));
+    if (stop_key_ok(vk, {})) g_stopKey = vk;
+}
 static void load_steps(const JVal* arr) {
     if (!arr || arr->t != JVal::Arr) return;
     std::vector<Step> v;
@@ -903,11 +913,14 @@ static void load_config() {
                     toast(T("Réglages repris de la version test (le print qui a marché)", "Settings taken from the test version (the print that worked)"));
                 }
         }
+        A->licSaved = root.str("licence");
+        strncpy_s(A->licence, secret_open(A->licSaved).c_str(), _TRUNCATE);
         if (auto i = root.get("import")) {
             strncpy_s(A->palette, i->str("palette").c_str(), _TRUNCATE);
             load_steps(i->get("steps"));
             A->pause = (float)i->num("pause", 0.25);
             A->countdown = (int)i->num("countdown", 5);
+            load_stop_key(*i);
             A->method = i->str("method") == "paste" ? 1 : 0;
             if (int set = ImClamp((int)i->num("click_set", 0), 0, 3)) set_clicks(set);
             if (own || !HORIZONTAL) { A->importedHash[0] = i->str("imported"); A->importedHash[1] = i->str("imported_ooflord"); }   // les couleurs du printer Luna ne sont pas dans l'autre printer
@@ -1320,6 +1333,7 @@ static bool check_run(bool test, int& n, std::string& msg) {
             std::string err;
             if (!parse_combo(A->steps[i].key, v, err)) { msg = strf(T("Étape %d : %s", "Step %d: %s"), (int)i + 1, err.c_str()); return false; }
         }
+    if (!stop_key_ok(g_stopKey, A->steps)) { msg = strf(T("La touche stop (%s) est aussi dans tes étapes : change l'une des deux.", "The stop key (%s) is also in your steps: change one of them."), stop_name().c_str()); return false; }
     n = test ? 1 : (int)A->colors.size();
     return true;
 }
@@ -1484,8 +1498,8 @@ static void overlay_show() {
     ShowWindow(g_ov, SW_SHOW);
     SetForegroundWindow(g_ov);
     SetTimer(g_ov, 1, 40, nullptr);
-    set_status(A->clickSet ? T("Échap ou F9 pour fermer.", "Esc or F9 to close.")
-                           : T("Glisse les cercles pour déplacer les clics. Échap ou F9 pour fermer.", "Drag the circles to move the clicks. Esc or F9 to close."));
+    set_status(strf(A->clickSet ? T("Échap ou %s pour fermer.", "Esc or %s to close.")
+                                : T("Glisse les cercles pour déplacer les clics. Échap ou %s pour fermer.", "Drag the circles to move the clicks. Esc or %s to close."), stop_name().c_str()));
 }
 
 // ======================================================================== menu de gauche
@@ -1592,7 +1606,8 @@ static void rr_topbar(ImVec2 p, float w, float headH, float tabH, float slideY) 
 
     // 3) Petits raccourcis clavier discrets a gauche du switch FR/EN
     struct HK { const char* k; const char* l; };
-    HK hks[4] = {{"F6", T("test", "test")}, {"F7", T("run", "run")}, {"F8", T("cap", "cap")}, {"F9", T("stop", "stop")}};
+    const std::string stopKey = stop_name();
+    HK hks[4] = {{"F6", T("test", "test")}, {"F7", T("run", "run")}, {"F8", T("cap", "cap")}, {stopKey.c_str(), T("stop", "stop")}};
     float rx = la.x - 16 * S;
     for (int i = 3; i >= 0; i--) {
         ImVec2 ks = F_SMALL->CalcTextSizeA(F_SMALL->FontSize, FLT_MAX, 0, hks[i].k);
@@ -2640,6 +2655,21 @@ static void page_encoder() {
                 }
             }
         }
+        if (!A->ooflord) {   // Qol Printer n'a pas de licence
+            ImGui::Dummy(ImVec2(0, 4 * S));
+            heading(T("05   Licence Luna Printer", "05   Luna Printer license"));
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::InputTextWithHint("##lic", T("Colle ta clé ici", "Paste your key here"), A->licence, sizeof(A->licence), A->licShow ? 0 : ImGuiInputTextFlags_Password)) {
+                A->licSaved = secret_lock(A->licence);
+                if (A->licence[0] && A->licSaved.empty()) toast(T("La clé n'a pas pu être enregistrée.", "The key could not be saved."));
+                mark_dirty();
+            }
+            if (button(A->licShow ? T("Cacher##lics", "Hide##lics") : T("Afficher##lics", "Show##lics"), false, ImVec2(0, 0), A->licence[0] != 0)) A->licShow = !A->licShow;
+            ImGui::SameLine();
+            if (button(T("Copier la clé##licc", "Copy key##licc"), false, ImVec2(0, 0), A->licence[0] != 0))
+                toast(clipboard_set_text(A->licence) ? T("Clé copiée", "Key copied") : T("Échec de la copie.", "Copy failed."));
+            muted(T("Si tu la perds, elle est là. Elle reste sur ce PC : l'appli ne l'envoie nulle part.", "If you lose it, it is here. It stays on this PC: the app never sends it anywhere."), leftW - 40 * S);
+        }
         if (ch) { A->dirtyEnc = true; A->encAt = now() + 0.05f; mark_dirty(); }
     }
     card_end();
@@ -2729,31 +2759,45 @@ static void key_modal() {
     if (A->openKey) { ImGui::OpenPopup("##key"); A->openKey = false; }
     ImGui::SetNextWindowSize(ImVec2(420 * S, 0));
     if (ImGui::BeginPopupModal("##key", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize)) {
-        heading(T("Choisir une touche", "Choose a key"));
-        muted(T("Appuie sur la touche ou la combinaison (ex. : E, ou Ctrl puis A).", "Press the key or the combination (e.g. E, or Ctrl then A)."), 380 * S);
+        heading(A->pickStop ? T("Changer la touche stop", "Change the stop key") : T("Choisir une touche", "Choose a key"));
+        muted(A->pickStop ? T("Appuie sur la touche qui doit arrêter l'import. Elle marche aussi dans le jeu.", "Press the key that must stop the import. It also works in the game.")
+                          : T("Appuie sur la touche ou la combinaison (ex. : E, ou Ctrl puis A).", "Press the key or the combination (e.g. E, or Ctrl then A)."), 380 * S);
         static float opened = 0;
-        if (ImGui::IsWindowAppearing()) opened = now();
+        static std::string err;
+        if (ImGui::IsWindowAppearing()) { opened = now(); err.clear(); }
         std::string mods;
-        if (GetAsyncKeyState(VK_CONTROL) & 0x8000) mods += "Ctrl+";
-        if (GetAsyncKeyState(VK_SHIFT) & 0x8000) mods += "Shift+";
-        if (GetAsyncKeyState(VK_MENU) & 0x8000) mods += "Alt+";
+        if (!A->pickStop) {
+            if (GetAsyncKeyState(VK_CONTROL) & 0x8000) mods += "Ctrl+";
+            if (GetAsyncKeyState(VK_SHIFT) & 0x8000) mods += "Shift+";
+            if (GetAsyncKeyState(VK_MENU) & 0x8000) mods += "Alt+";
+        }
         float pulse = 0.5f + 0.5f * sinf(now() * 4);
         text_col(F_BIG, with_alpha(C_TEXT, 0.6f + 0.4f * pulse), (mods + "…").c_str());
-        if (now() - opened > 0.3f)
-            for (int vk = 0x08; vk <= 0xFE; vk++) {
-                if (vk == VK_CONTROL || vk == VK_SHIFT || vk == VK_MENU || (vk >= 0xA0 && vk <= 0xA5) || vk == VK_LWIN || vk == VK_RWIN) continue;
-                if (vk >= VK_F6 && vk <= VK_F9) continue;
-                if (!(GetAsyncKeyState(vk) & 0x0001)) continue;
-                std::string n = vk_name(vk, false);
-                if (n.empty()) continue;
-                std::string combo = mods + n;
-                if (A->keyTarget) strncpy_s(A->keyTarget, 64, key_display(combo).c_str(), _TRUNCATE);
+        // on lit toujours les touches, pour oublier celles tapees avant l'ouverture ou dans une autre fenetre
+        const bool listen = now() - opened > 0.3f && GetForegroundWindow() == g_hwnd;
+        for (int vk = 0x08; vk <= 0xFE; vk++) {
+            if (vk == VK_CONTROL || vk == VK_SHIFT || vk == VK_MENU || (vk >= 0xA0 && vk <= 0xA5) || vk == VK_LWIN || vk == VK_RWIN) continue;
+            if (!A->pickStop && ((vk >= VK_F6 && vk <= VK_F8) || vk == g_stopKey)) continue;
+            if (!(GetAsyncKeyState(vk) & 0x8001) || !listen) continue;
+            std::string n = vk_name(vk, false);
+            if (n.empty()) continue;
+            if (A->pickStop) {
+                if (!stop_key_ok(vk, A->steps)) { err = strf(T("%s sert déjà à l'appli. Choisis une autre touche.", "%s is already used by the app. Choose another key."), vk_name(vk, g_lang == 1).c_str()); break; }
+                g_stopKey = vk;
+                mark_dirty();
+                toast(strf(T("Touche stop : %s", "Stop key: %s"), stop_name().c_str()));
                 ImGui::CloseCurrentPopup();
                 break;
             }
+            std::string combo = mods + n;
+            if (A->keyTarget) strncpy_s(A->keyTarget, 64, key_display(combo).c_str(), _TRUNCATE);
+            ImGui::CloseCurrentPopup();
+            break;
+        }
+        if (!err.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, C_BAD); ImGui::TextWrapped("%s", err.c_str()); ImGui::PopStyleColor(); }
         if (button(T("Annuler##kc", "Cancel##kc"))) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
-    }
+    } else A->pickStop = false;
 }
 
 static void format_combo(const char* id, int* idx) {
@@ -3097,6 +3141,7 @@ static void page_import() {
                 cfg.set("steps", st);
                 cfg.set("pause", JVal::N(A->pause));
                 cfg.set("countdown", JVal::N(A->countdown));
+                cfg.set("stop_key", JVal::S(vk_name(g_stopKey, false)));
                 cfg.set("method", JVal::S(A->method ? "paste" : "type"));
                 write_file(f, json_write(cfg));
                 toast(T("Config exportée !", "Config exported!"));
@@ -3115,8 +3160,9 @@ static void page_import() {
                     if (src->get("pause")) A->pause = (float)src->num("pause", A->pause);
                     if (src->get("countdown")) A->countdown = ImClamp((int)src->num("countdown", A->countdown), 0, 30);
                     if (src->get("method")) A->method = src->str("method") == "paste" ? 1 : 0;
+                    load_stop_key(*src);
                     mark_dirty();
-                    toast(T("Config importée !", "Config imported!"));
+                    toast(strf(T("Config importée ! Touche stop : %s", "Config imported! Stop key: %s"), stop_name().c_str()));
                 } else toast(T("Fichier config invalide.", "Invalid config file."));
             }
         }
@@ -3165,8 +3211,12 @@ static void page_import() {
         }
         if (goAll) start_run(false, false);
         ImGui::SameLine();
-        if (button(T("Arrêter (F9)##stop", "Stop (F9)##stop"), false, ImVec2(0, 0), run)) A->runner.request_stop();
-        hint("Arrete le lancement en cours (F9).", "Stops the running job (F9).");
+        const std::string sk = stop_name();
+        if (button(strf(T("Arrêter (%s)##stop", "Stop (%s)##stop"), sk.c_str()).c_str(), false, ImVec2(0, 0), run)) A->runner.request_stop();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip(T("Arrête le lancement en cours (%s).", "Stops the running job (%s)."), sk.c_str());
+        ImGui::SameLine();
+        if (button(T("Changer la touche stop##sk", "Change stop key##sk"), false, ImVec2(0, 0), !run)) A->openKey = A->pickStop = true;
+        hint("Choisis la touche qui arrête l'import. Elle est gardée dans le fichier config.", "Choose the key that stops the import. It is kept in the config file.");
         ImGui::SameLine(0, 24 * S);
         // barre de progression animee
         ImVec2 p = ImGui::GetCursorScreenPos();
@@ -3192,8 +3242,8 @@ static void page_import() {
                                         IM_COL32(255, 255, 255, 140), IM_COL32(255, 255, 255, 0));
         }
         ImGui::Dummy(ImVec2(w, 30 * S));
-        text_col(F_SMALL, run ? C_TEXT : C_MUTED, A->status.empty() ? T("Arrêt d'urgence : F9, ou souris dans le coin en haut à gauche de l'écran.",
-                                                                       "Emergency stop: F9, or mouse in the top-left corner of the screen.") : A->status.c_str());
+        text_col(F_SMALL, run ? C_TEXT : C_MUTED, A->status.empty() ? strf(T("Arrêt d'urgence : %s, ou souris dans le coin en haut à gauche de l'écran.",
+                                                                            "Emergency stop: %s, or mouse in the top-left corner of the screen."), sk.c_str()).c_str() : A->status.c_str());
         ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(250, 244, 236, 255));
         ImGui::BeginChild("log", ImVec2(-1, -1), ImGuiChildFlags_Borders);
         ImGui::PushFont(F_MONO);
@@ -3223,7 +3273,9 @@ static void page_help() {
     ImGui::Dummy(ImVec2(0, 10 * S));
     ImGui::Dummy(ImVec2(0, 6 * S));
     struct H { const char* tfr; const char* ten; const char* bfr; const char* ben; };
-    static const H items[] = {
+    const std::string keys = strf(T("F6 = tester la couleur 1 · F7 = lancer toutes les couleurs · F8 = capturer la position de la souris · %s = arrêter (tu peux changer cette touche dans l'import).\nArrêt d'urgence : souris dans le coin en haut à gauche de l'écran.",
+                                    "F6 = test color 1 · F7 = run all colors · F8 = capture the mouse position · %s = stop (you can change this key in the import).\nEmergency stop: mouse in the top-left corner of the screen."), stop_name().c_str());
+    const H items[] = {
         {"Le texte", "The text",
          "Une ligne du texte = une ligne du dessin (DownLine). Un caractère = un pixel (Tick).\n0 = vide. 1 à 9, A à Z, a à z, puis 10 à 68 = la couleur du marker (120 max). La dernière ligne est ./stop.",
          "One line of text = one line of the drawing (DownLine). One character = one pixel (Tick).\n0 = empty. 1 to 9, A to Z, a to z, then 10 to 68 = the marker color (120 max). The last line is ./stop."},
@@ -3239,9 +3291,7 @@ static void page_help() {
         {"Les couleurs", "Colors",
          "Quand tu encodes une image, ses couleurs vont toutes seules dans l'import.\nDans l'import, note une fois les clics pour régler UNE couleur : le programme les refait pour chaque marker.",
          "When you encode an image, its colors go to the import by themselves.\nIn the import, record once the clicks to set ONE color: the program repeats them for each marker."},
-        {"Les raccourcis (même dans le jeu)", "Shortcuts (even in the game)",
-         "F6 = tester la couleur 1 · F7 = lancer toutes les couleurs · F8 = capturer la position de la souris · F9 = arrêter.\nArrêt d'urgence : souris dans le coin en haut à gauche de l'écran.",
-         "F6 = test color 1 · F7 = run all colors · F8 = capture the mouse position · F9 = stop.\nEmergency stop: mouse in the top-left corner of the screen."},
+        {"Les raccourcis (même dans le jeu)", "Shortcuts (even in the game)", keys.c_str(), keys.c_str()},
     };
     // une carte de plus pour expliquer la compression
     static const H rleItem = {"La compression", "Compression",
@@ -3399,7 +3449,7 @@ static void frame() {
     draw_intro(ds);
 }
 
-// ======================================================================== evenements (F6-F9, lanceur, Ctrl+V...)
+// ======================================================================== evenements (F6-F8, touche stop, lanceur, Ctrl+V...)
 static void pump_events() {
     std::vector<int> keys;
     A->hotkeys.drain(keys);
@@ -3414,10 +3464,10 @@ static void pump_events() {
             toast(A->status);
             A->capture = -1;
             mark_dirty();
-        } else if ((k == VK_F6 || k == VK_F7) && !A->runner.running) {
+        } else if ((k == VK_F6 || k == VK_F7) && !A->runner.running && !A->pickStop) {
             start_run(k == VK_F6, true);
-        } else if (k == VK_F9) {
-            if (A->runner.running) add_log(T("Arrêt demandé (F9).", "Stop requested (F9)."));
+        } else if (k == g_stopKey) {
+            if (A->runner.running) add_log(strf(T("Arrêt demandé (%s).", "Stop requested (%s)."), stop_name().c_str()));
             overlay_close();
             A->capture = -1;
         }

@@ -41,7 +41,7 @@ popd
 cl /nologo /std:c++20 /O2 /utf-8 /EHsc /MT /W3 /DUNICODE /D_UNICODE /DNDEBUG %DEFS% /Isrc /Ithird_party\imgui /Fo%OBJ%\ /Fe"..\%OUT%" ^
    src\main.cpp third_party\imgui\imgui.cpp third_party\imgui\imgui_draw.cpp third_party\imgui\imgui_tables.cpp ^
    third_party\imgui\imgui_widgets.cpp third_party\imgui\imgui_impl_win32.cpp third_party\imgui\imgui_impl_dx11.cpp %OBJ%\app.res ^
-   /link /SUBSYSTEM:WINDOWS d3d11.lib d3dcompiler.lib dxgi.lib dwmapi.lib windowscodecs.lib ole32.lib comdlg32.lib shell32.lib user32.lib gdi32.lib || goto :err
+   /link /SUBSYSTEM:WINDOWS d3d11.lib d3dcompiler.lib dxgi.lib dwmapi.lib windowscodecs.lib ole32.lib comdlg32.lib shell32.lib user32.lib gdi32.lib crypt32.lib || goto :err
 echo.
 echo Done / C'est fait : "%OUT%" is in the folder above / est dans le dossier au-dessus.
 if defined NOPAUSE exit /b 0

@@ -33,9 +33,10 @@
 | 📋 **Big images** | The text is split into parts, one per data table. Each part ends with an empty line so the printer goes to the next one. |
 | 🖱️ **Color import** | Clicks ready for 1920 × 1080 and 2560 × 1440. **Auto** adapts to the game window (16:9), and you can record your own. |
 | ✅ **Checks** | The app reads its text back before you copy it. **Check paste** finds what got lost when you pasted. |
+| 🔑 **Luna license** | Keep your Luna Printer key in the app so you never lose it. It is encrypted and stays on your PC. |
 | 👀 **Preview** | Zoom in, look at the image as the printer will read it, or simulate the print. |
 
-**Keys, even inside the game:** `F6` test one color · `F7` set all colors · `F8` record a mouse position · `F9` stop
+**Keys, even inside the game:** `F6` test one color · `F7` set all colors · `F8` record a mouse position · `F9` stop (you can change this one)
 
 ## Text format
 
@@ -93,9 +94,10 @@ Transforme n'importe quelle image en print pour **Luna Printer** et **Qol Printe
 | 📋 **Grandes images** | Le texte est coupé en parties, une par data table. Chaque partie finit par une ligne vide pour que le printer passe à la suivante. |
 | 🖱️ **Import des couleurs** | Clics tout prêts pour 1920 × 1080 et 2560 × 1440. **Auto** s'adapte à la fenêtre du jeu (16:9), et tu peux enregistrer les tiens. |
 | ✅ **Vérifications** | L'appli relit son texte avant que tu le copies. **Vérifier le collage** trouve ce qui s'est perdu en collant. |
+| 🔑 **Licence Luna** | Garde ta clé Luna Printer dans l'appli pour ne jamais la perdre. Elle est chiffrée et reste sur ton PC. |
 | 👀 **Aperçu** | Zoome, regarde l'image comme le printer va la lire, ou simule le print. |
 
-**Touches, même dans le jeu :** `F6` tester une couleur · `F7` régler toutes les couleurs · `F8` enregistrer une position de la souris · `F9` arrêter
+**Touches, même dans le jeu :** `F6` tester une couleur · `F7` régler toutes les couleurs · `F8` enregistrer une position de la souris · `F9` arrêter (tu peux changer celle-ci)
 
 ### Format du texte
 

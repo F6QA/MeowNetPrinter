@@ -38,6 +38,7 @@ static Img flat16(int w, int h) {  // un dessin a 16 couleurs franches
 }
 
 #pragma comment(lib, "user32.lib")   // clics et fenetres de automation.h
+#pragma comment(lib, "crypt32.lib")  // secret_lock de common.h
 int main() {
     const auto& codes = enc_codes();
     printf("caracteres disponibles : %zu (dernier = %s)\n", codes.size(), codes.back().c_str());
@@ -907,6 +908,27 @@ int main() {
         ok = ok && preset_fits({0, 0, 1920, 1080}) && preset_fits({-2560, 0, 0, 1440}) && preset_fits({0, 0, 1366, 768})
                 && !preset_fits({0, 0, 1920, 1200}) && !preset_fits({0, 0, 3440, 1440}) && !preset_fits({0, 0, 1920, 1017}) && !preset_fits({0, 0, 0, 0});
         printf("Presets des clics 1920x1080 et 2560x1440 : %s\n", ok ? "ok" : "NON");
+        if (!ok) return 1;
+    }
+    {   // cle de licence : relue telle quelle, jamais en clair dans le fichier, et rien si le fichier est abime
+        const std::string key = "test?key-É123";
+        const std::string saved = secret_lock(key);
+        bool ok = saved.size() > 40 && saved.find_first_not_of("0123456789abcdef") == std::string::npos && secret_open(saved) == key;
+        ok = ok && secret_lock("").empty() && secret_open("").empty() && secret_open("abc").empty() && secret_open(saved.substr(0, saved.size() - 8)).empty();
+        printf("Cle de licence chiffree : %s\n", ok ? "ok" : "NON");
+        if (!ok) return 1;
+    }
+    {   // touche stop : son nom se relit dans la config, et jamais une touche que l'appli envoie elle-meme
+        bool ok = g_stopKey == VK_F9 && stop_key_ok(VK_F9, preset_steps()) && stop_key_ok(VK_END, preset_steps()) && stop_key_ok('P', {});
+        for (int vk = 1; vk < 255; vk++) for (bool en : {false, true}) { auto n = vk_name(vk, en); ok = ok && (n.empty() || vk_of(n) == vk); }
+        for (int vk : {-1, 0, (int)VK_F6, (int)VK_F7, (int)VK_F8, (int)'V', (int)VK_CONTROL, (int)VK_LWIN}) ok = ok && !stop_key_ok(vk, {});
+        ok = ok && !stop_key_ok('A', preset_steps()) && !stop_key_ok(VK_ESCAPE, preset_steps()) && !stop_key_ok('F', preset_steps({0, 0, 2560, 1440}));
+        std::vector<WORD> v; std::string err;
+        ok = ok && !parse_combo("F9", v, err) && parse_combo("F10", v, err);
+        g_stopKey = VK_F10;
+        ok = ok && parse_combo("F9", v, err) && !parse_combo("F10", v, err) && err.find("F10") != std::string::npos;
+        g_stopKey = VK_F9;
+        printf("Touche stop modifiable : %s\n", ok ? "ok" : "NON");
         if (!ok) return 1;
     }
     {   // format de Encoder.py a l'horizontale : ligne par ligne, suites qui passent a la ligne du dessin, 512 caracteres max
