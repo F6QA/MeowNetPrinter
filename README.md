@@ -40,6 +40,8 @@ Get `UniversalEncoder.exe` from the [Releases](../../releases) page and run it. 
 
 A piece is `{Symbol}{Number}:`, where the number counts the cells **after** the first one: `①0:` is 1 cell of color 1, `①4:` is 5 cells. A run can continue on the next line (Luna Printer) or column (Qol Printer), so the printer has to count the cells to know when to turn. There is no empty cell: transparency becomes white.
 
+This format comes from `Encoder.py` by **ooflord**, who made Qol Printer. Thanks!
+
 ## Build
 
 You need Visual Studio with the C++ tools (MSVC) and the Windows SDK.
@@ -119,6 +121,8 @@ Prends `UniversalEncoder.exe` sur la page [Releases](../../releases) et lance-le
 ### Format du texte
 
 Un morceau s'écrit `{Symbole}{Nombre}:`, où le nombre compte les cases **en plus** de la première : `①0:` = 1 case de la couleur 1, `①4:` = 5 cases. Une suite peut continuer sur la ligne (Luna Printer) ou la colonne (Qol Printer) suivante : le printer doit donc compter les cases pour savoir quand tourner. Il n'y a pas de case vide : la transparence devient blanche.
+
+Ce format vient de `Encoder.py`, le script d'**ooflord**, qui a fait Qol Printer. Merci !
 
 ### Fabriquer le .exe
 
