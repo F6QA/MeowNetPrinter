@@ -15,6 +15,3 @@ derniere_image*.png
 
 # Visual Studio folder / dossier de Visual Studio
 .vs/
-
-# local icons, not ours to publish / icones locales, pas a nous
-src/rr_icons.h
